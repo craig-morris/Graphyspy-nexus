@@ -6,9 +6,11 @@
 - State-changing authenticated API requests require the session CSRF token.
 - Initial administrator creation is one-time and requires a deployment secret. Remove BOOTSTRAP_TOKEN after setup.
 - Role checks separate administrators, operators, and read-only viewers; employee account creation and disable controls are administrator-only.
-- Disabled accounts are rejected at login and on every authenticated request. The last active administrator cannot be disabled.
+- Disabled accounts are rejected at login and on every authenticated request; disabling an account revokes all of its active sessions.
+- Users can inspect and revoke their own sessions; administrators can revoke all sessions for an employee. Session tokens are never returned by the session-management API.
+- Audit events are administrator-only and returned with bounded pagination.
 - Do not expose the backend port publicly. Put the Frontserver behind TLS before enabling Secure cookies.
 - Configure strong independent database and bootstrap secrets outside source control.
-- This foundation still needs rate limiting at the reverse proxy, backup/restore testing, dependency scanning, migration management, and an independent security review before production use.
+- This foundation still needs rate limiting at the reverse proxy, backup/restore validation on a disposable database, dependency scanning, migration management, and an independent security review before production use.
 
 No password, MFA response, reusable access/refresh token, cookie, or PRT is requested or stored by this application.
