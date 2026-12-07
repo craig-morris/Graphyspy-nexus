@@ -1,5 +1,6 @@
 """Production request hardening shared by Nexus API instances."""
 import hashlib
+import ipaddress
 import os
 import re
 import secrets
@@ -12,6 +13,28 @@ REDIS_URL = os.getenv("REDIS_URL", "")
 AUTH_LIMIT = max(3, int(os.getenv("AUTH_RATE_LIMIT", "10")))
 AUTH_WINDOW = max(30, int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60")))
 
+
+def client_address(request) -> str:
+    """Read the forwarded client IP from the private frontserver proxy chain.
+
+    The public host proxy must overwrite X-Forwarded-For with $remote_addr.
+    Compose binds frontserver to loopback and the backend has no published port,
+    so this header is supplied only by the trusted reverse-proxy path.
+    """
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        candidate = forwarded.split(",", 1)[0].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            pass
+    peer = request.client.host if request.client else "unknown"
+    try:
+        return str(ipaddress.ip_address(peer))
+    except ValueError:
+        return "unknown"
+
+
 class RequestHardeningMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
@@ -22,7 +45,7 @@ class RequestHardeningMiddleware(BaseHTTPMiddleware):
         if not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", request_id):
             request_id = secrets.token_hex(16)
         if request.url.path in {"/api/auth/login", "/api/auth/bootstrap"} and self.redis:
-            remote = request.client.host if request.client else "unknown"
+            remote = client_address(request)
             identity = hashlib.sha256(remote.encode("utf-8")).hexdigest()[:24]
             key = f"nexus:auth-rate:{identity}"
             try:
