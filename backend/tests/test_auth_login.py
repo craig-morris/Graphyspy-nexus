@@ -1,3 +1,5 @@
+from argon2 import PasswordHasher
+
 from app.main import DUMMY_PASSWORD_HASH, User, hasher, verify_login_password
 
 
@@ -26,7 +28,7 @@ def test_login_verification_rejects_wrong_password():
 
 def test_unknown_user_uses_dummy_hash(monkeypatch):
     calls = []
-    monkeypatch.setattr(hasher, "verify", lambda encoded, password: calls.append((encoded, password)) or False)
+    monkeypatch.setattr(PasswordHasher, "verify", lambda self, encoded, password: calls.append((encoded, password)) or False)
 
     assert verify_login_password(None, "submitted-password-2026") is False
     assert calls == [(DUMMY_PASSWORD_HASH, "submitted-password-2026")]
