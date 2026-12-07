@@ -10,7 +10,7 @@ chmod 700 "$BACKUP_DIR"
 STAMP="$(date -u +%Y%m%dT%H%M%S)-$$"
 OUT="$BACKUP_DIR/nexus-$STAMP.dump"
 TMP="$(mktemp "$BACKUP_DIR/.nexus-$STAMP.XXXXXX.tmp")"
-cleanup() { rm -f "$TMP" "${TMP}.sha256"; }
+cleanup() { rm -f "$TMP" "$OUT" "$OUT.sha256"; }
 trap cleanup EXIT
 docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml exec -T db pg_dump -U nexus -d nexus --format=custom > "$TMP"
 test -s "$TMP"
