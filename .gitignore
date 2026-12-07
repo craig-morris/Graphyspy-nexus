@@ -7,3 +7,6 @@ __pycache__/
 node_modules/
 dist/
 .pytest_cache/
+
+# Local PostgreSQL backup archives and checksums
+deploy/backups/
