@@ -1,0 +1,59 @@
+"""Production request hardening shared by Nexus API instances."""
+import hashlib
+import os
+import re
+import secrets
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+REDIS_URL = os.getenv("REDIS_URL", "")
+AUTH_LIMIT = max(3, int(os.getenv("AUTH_RATE_LIMIT", "10")))
+AUTH_WINDOW = max(30, int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60")))
+
+class RequestHardeningMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app):
+        super().__init__(app)
+        self.redis = Redis.from_url(REDIS_URL, socket_connect_timeout=1, socket_timeout=1, decode_responses=True) if REDIS_URL else None
+
+    async def dispatch(self, request, call_next):
+        request_id = request.headers.get("X-Request-ID", "")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", request_id):
+            request_id = secrets.token_hex(16)
+        if request.url.path in {"/api/auth/login", "/api/auth/bootstrap"} and self.redis:
+            remote = request.client.host if request.client else "unknown"
+            identity = hashlib.sha256(remote.encode("utf-8")).hexdigest()[:24]
+            key = f"nexus:auth-rate:{identity}"
+            try:
+                count = await self.redis.incr(key)
+                if count == 1:
+                    await self.redis.expire(key, AUTH_WINDOW)
+                if count > AUTH_LIMIT:
+                    response = JSONResponse({"detail": "Too many authentication attempts. Try again later."}, status_code=429)
+                    response.headers["Retry-After"] = str(await self.redis.ttl(key))
+                    response.headers["X-Request-ID"] = request_id
+                    self._headers(response)
+                    return response
+            except RedisError:
+                response = JSONResponse({"detail": "Authentication service temporarily unavailable."}, status_code=503)
+                response.headers["Retry-After"] = "5"
+                response.headers["X-Request-ID"] = request_id
+                self._headers(response)
+                return response
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        self._headers(response)
+        return response
+
+    @staticmethod
+    def _headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Cache-Control", "no-store")
+
+    async def close(self):
+        if self.redis:
+            await self.redis.aclose()
