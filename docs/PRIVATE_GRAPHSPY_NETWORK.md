@@ -2,31 +2,38 @@
 
 ## Objective
 
-Nexus is the public application. GraphSpy must remain private on VPS 1. The browser must never connect directly to GraphSpy, and Nexus must not become an unrestricted reverse proxy for GraphSpy's web interface or API.
+Nexus is the public application. GraphSpy remains private on VPS 1. The browser must never connect directly to GraphSpy, and Nexus must not become an unrestricted reverse proxy for its web interface or API.
 
-## Recommended two-VPS layout
+## Two-VPS layout
 
-- VPS 1: GraphSpy, bound to loopback or its WireGuard interface only.
-- VPS 2: Nexus Frontserver, Nexus API, worker, PostgreSQL and Redis.
-- Public ingress: HTTPS 443 to the Nexus reverse proxy only.
-- Private service traffic: Frontserver to API and API to PostgreSQL/Redis on the Compose network.
+- VPS 1: existing GraphSpy service, bound to loopback or its WireGuard interface only.
+- VPS 2: Nexus Frontserver, API, worker, PostgreSQL and Redis.
+- Public ingress: HTTPS 443 to Nexus reverse proxy only.
 - Private cross-VPS traffic: Nexus API to a narrowly scoped GraphSpy connector over WireGuard.
 
-## Network controls
+## Required controls
 
-1. Establish a site-to-site WireGuard tunnel between the two VPS hosts.
-2. Give each host a stable tunnel address, for example 10.80.0.1/32 for GraphSpy and 10.80.0.2/32 for Nexus. Replace these examples with an unused private range.
-3. Bind GraphSpy to loopback or the GraphSpy host's WireGuard address. Do not bind it to 0.0.0.0 on a public interface.
-4. On VPS 1, allow the GraphSpy service port through the host firewall only from the Nexus WireGuard address. Deny public ingress to that port.
-5. On VPS 2, allow outbound GraphSpy traffic only to the GraphSpy WireGuard address and required port.
+1. Establish a site-to-site WireGuard tunnel between VPS 1 and VPS 2.
+2. Assign stable tunnel addresses from an unused private range.
+3. Bind GraphSpy to loopback or its WireGuard address, never a public interface.
+4. On VPS 1, permit the GraphSpy listener port only from the Nexus WireGuard address; deny public ingress.
+5. On VPS 2, route the GraphSpy target through the WireGuard interface and restrict outbound access to that target and port.
 6. Do not publish PostgreSQL or Redis ports to the host or public network.
-7. Keep the GraphSpy browser UI unavailable through the public Nexus domain. Use a separate administrator VPN path for direct administrative access when required.
-8. Log connector request IDs, operation names, duration, and result state. Never log authentication codes, credentials, cookies, or reusable tokens.
+7. Keep GraphSpy's browser UI unavailable through the public Nexus domain.
+8. Never log authentication codes, credentials, cookies, or reusable tokens.
 
-## Connector status
+## Private route check
 
-The current Nexus connector is disabled by default. It is a narrowly scoped health-check adapter and assumes a private GET /health endpoint that validates the X-Nexus-Connector-Key header. The existing GraphSpy repository documentation describes its default local web listener, but does not establish this connector endpoint or header contract. Therefore, do not enable this adapter until the actual GraphSpy interface is verified and an approved read-only health contract exists.
+After the tunnel and firewall are configured by an authorized infrastructure operator, run the read-only check from VPS 2:
 
-## Important distinction
+```bash
+GRAPHSPY_WG_IP=10.80.0.1 WG_INTERFACE=wg0 GRAPHSPY_PORT=5000 bash deploy/check-private-graphspy.sh
+```
 
-A reverse proxy is not automatically a security boundary. Proxying GraphSpy's entire UI or API through Nexus would expose the full GraphSpy attack surface to public requests. Nexus should expose only its own authenticated application routes and explicitly reviewed connector operations.
+Replace the example address, interface, and port with the actual configuration. The script checks that the destination is a private IPv4 address, the OS route uses the expected WireGuard interface, and the TCP listener is reachable. It does not alter firewall rules or GraphSpy, and it does not test HTTP/API behavior. Run a separate external reachability check from outside both VPSs to confirm the GraphSpy port is not publicly reachable.
+
+## Connector contract status
+
+The current Nexus connector is disabled by default. It expects a fixed GET `/health` path and an `X-Nexus-Connector-Key` shared-secret header. This is a proposed contract, not a verified feature of the existing GraphSpy application. Nexus rejects hostnames and public IPs as connector targets; configure only a literal private WireGuard IP. Do not enable the adapter until GraphSpy's actual read-only health interface and authentication behavior have been independently verified and explicitly approved.
+
+The connector is not a general-purpose proxy. It accepts no browser-supplied URL, path, method, headers, or body. No GraphSpy repository changes are included in this work.
