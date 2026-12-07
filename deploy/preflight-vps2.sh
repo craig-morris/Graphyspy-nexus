@@ -34,8 +34,8 @@ for raw in Path(sys.argv[1]).read_text().splitlines():
 errors = []
 for key in ("POSTGRES_PASSWORD", "BOOTSTRAP_TOKEN"):
     value = values.get(key, "")
-    if len(value) < 32 or value.startswith("REPLACE_"):
-        errors.append(f"{key} must be a unique random value of at least 32 characters")
+    if not re.fullmatch(r"[0-9a-fA-F]{64,}", value):
+        errors.append(f"{key} must be a random hexadecimal value of at least 64 characters (use openssl rand -hex 32)")
 if values.get("POSTGRES_PASSWORD") == values.get("BOOTSTRAP_TOKEN"):
     errors.append("POSTGRES_PASSWORD and BOOTSTRAP_TOKEN must be different")
 if values.get("COOKIE_SECURE", "true").lower() != "true":
