@@ -8,8 +8,9 @@ if [[ ! -f "$ENV_FILE" ]]; then echo "Missing $ENV_FILE." >&2; exit 1; fi
 if [[ -z "$BACKUP" || ! -s "$BACKUP" ]]; then echo "Usage: $0 deploy/backups/nexus-YYYYMMDDTHHMMSSZ.dump" >&2; exit 2; fi
 if [[ ! -s "$BACKUP.sha256" ]]; then echo "Missing backup checksum: $BACKUP.sha256" >&2; exit 1; fi
 (cd "$(dirname "$BACKUP")" && sha256sum -c "$(basename "$BACKUP").sha256")
+docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml exec -T db pg_restore --list < "$BACKUP" >/dev/null
 STAMP="$(date -u +%Y%m%d%H%M%S)"
-TEST_DB="nexus_restore_test_$STAMP"
+TEST_DB="nexus_restore_test_${STAMP}_$"
 cleanup() {
   docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml exec -T db psql -U nexus -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$TEST_DB\"" >/dev/null || true
 }
