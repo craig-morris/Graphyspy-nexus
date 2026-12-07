@@ -1,0 +1,207 @@
+import hashlib
+import hmac
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Generator
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://nexus:nexus@db:5432/nexus")
+BOOTSTRAP_TOKEN = os.getenv("BOOTSTRAP_TOKEN", "")
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+SESSION_HOURS = max(1, min(int(os.getenv("SESSION_HOURS", "12")), 72))
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+hasher = PasswordHasher()
+
+class Base(DeclarativeBase):
+    pass
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class SessionRecord(Base):
+    __tablename__ = "sessions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    csrf_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+class AssessmentJob(Base):
+    __tablename__ = "assessment_jobs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    scope: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(24), default="draft")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    action: Mapped[str] = mapped_column(String(80))
+    object_type: Mapped[str] = mapped_column(String(40))
+    object_id: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+Base.metadata.create_all(engine)
+app = FastAPI(title="GraphSpy Nexus API", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_ORIGIN], allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-CSRF-Token"])
+
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=14, max_length=256)
+    bootstrap_token: str | None = None
+
+class JobCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    scope: str = Field(min_length=3, max_length=500)
+    notes: str = Field(default="", max_length=5000)
+
+class JobUpdate(BaseModel):
+    status: str | None = None
+    notes: str | None = Field(default=None, max_length=5000)
+
+
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+def digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def audit(db: Session, user_id: int | None, action: str, object_type: str, object_id: str = "") -> None:
+    db.add(AuditEvent(user_id=user_id, action=action, object_type=object_type, object_id=object_id))
+
+def current_session(request: Request, db: Session = Depends(get_db)) -> tuple[User, SessionRecord]:
+    raw = request.cookies.get("nexus_session", "")
+    if not raw:
+        raise HTTPException(401, "Authentication required")
+    record = db.scalar(select(SessionRecord).where(SessionRecord.token_hash == digest(raw)))
+    now = datetime.now(timezone.utc)
+    if not record or record.expires_at.replace(tzinfo=timezone.utc) <= now:
+        raise HTTPException(401, "Session expired")
+    user = db.get(User, record.user_id)
+    if not user:
+        raise HTTPException(401, "Invalid session")
+    return user, record
+
+def require_csrf(request: Request, record: SessionRecord) -> None:
+    supplied = request.headers.get("X-CSRF-Token", "")
+    if not supplied or not hmac.compare_digest(digest(supplied), record.csrf_hash):
+        raise HTTPException(403, "CSRF validation failed")
+
+def set_session(response: Response, user: User, db: Session) -> str:
+    token = secrets.token_urlsafe(48)
+    csrf = secrets.token_urlsafe(32)
+    db.add(SessionRecord(token_hash=digest(token), csrf_hash=digest(csrf), user_id=user.id, expires_at=datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)))
+    response.set_cookie("nexus_session", token, httponly=True, secure=COOKIE_SECURE, samesite="strict", max_age=SESSION_HOURS * 3600, path="/")
+    return csrf
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "nexus-api"}
+
+@app.post("/api/auth/bootstrap")
+def bootstrap(payload: Credentials, response: Response, db: Session = Depends(get_db)):
+    if not BOOTSTRAP_TOKEN or not payload.bootstrap_token or not hmac.compare_digest(payload.bootstrap_token, BOOTSTRAP_TOKEN):
+        raise HTTPException(403, "Bootstrap is disabled or token is invalid")
+    if db.scalar(select(User.id).limit(1)) is not None:
+        raise HTTPException(409, "Administrator already exists; bootstrap is closed")
+    user = User(username=payload.username, password_hash=hasher.hash(payload.password))
+    db.add(user)
+    db.flush()
+    csrf = set_session(response, user, db)
+    audit(db, user.id, "auth.bootstrap", "user", str(user.id))
+    db.commit()
+    response.headers["X-CSRF-Token"] = csrf
+    return {"username": user.username, "csrf_token": csrf}
+
+@app.post("/api/auth/login")
+def login(payload: Credentials, response: Response, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.username == payload.username))
+    valid = False
+    if user:
+        try:
+            valid = hasher.verify(user.password_hash, payload.password)
+        except VerifyMismatchError:
+            valid = False
+    if not valid:
+        raise HTTPException(401, "Invalid username or password")
+    csrf = set_session(response, user, db)
+    audit(db, user.id, "auth.login", "user", str(user.id))
+    db.commit()
+    response.headers["X-CSRF-Token"] = csrf
+    return {"username": user.username, "csrf_token": csrf}
+
+@app.get("/api/auth/me")
+def me(auth=Depends(current_session)):
+    user, record = auth
+    return {"username": user.username, "csrf_token": "session-csrf-required"}
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, record = auth
+    require_csrf(request, record)
+    db.delete(record)
+    audit(db, user.id, "auth.logout", "user", str(user.id))
+    db.commit()
+    response.delete_cookie("nexus_session", path="/")
+    return {"ok": True}
+
+@app.get("/api/jobs")
+def list_jobs(db: Session = Depends(get_db), auth=Depends(current_session)):
+    rows = db.scalars(select(AssessmentJob).order_by(AssessmentJob.created_at.desc()).limit(200)).all()
+    return [{"id": x.id, "title": x.title, "scope": x.scope, "status": x.status, "notes": x.notes, "created_at": x.created_at.isoformat()} for x in rows]
+
+@app.post("/api/jobs", status_code=201)
+def create_job(payload: JobCreate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, record = auth
+    require_csrf(request, record)
+    job = AssessmentJob(title=payload.title, scope=payload.scope, notes=payload.notes, created_by=user.id)
+    db.add(job)
+    db.flush()
+    audit(db, user.id, "job.created", "assessment_job", str(job.id))
+    db.commit()
+    return {"id": job.id, "title": job.title, "scope": job.scope, "status": job.status, "notes": job.notes}
+
+@app.patch("/api/jobs/{job_id}")
+def update_job(job_id: int, payload: JobUpdate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, record = auth
+    require_csrf(request, record)
+    job = db.get(AssessmentJob, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    if payload.status is not None:
+        if payload.status not in {"draft", "approved", "running", "completed", "cancelled"}:
+            raise HTTPException(422, "Invalid status")
+        job.status = payload.status
+    if payload.notes is not None:
+        job.notes = payload.notes
+    audit(db, user.id, "job.updated", "assessment_job", str(job.id))
+    db.commit()
+    return {"id": job.id, "title": job.title, "scope": job.scope, "status": job.status, "notes": job.notes}
+
+@app.get("/api/audit")
+def list_audit(db: Session = Depends(get_db), auth=Depends(current_session)):
+    rows = db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(100)).all()
+    return [{"id": x.id, "user_id": x.user_id, "action": x.action, "object_type": x.object_type, "object_id": x.object_id, "created_at": x.created_at.isoformat()} for x in rows]
