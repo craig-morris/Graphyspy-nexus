@@ -256,10 +256,11 @@ def revoke_my_session(session_id: int, request: Request, db: Session = Depends(g
     target = db.get(SessionRecord, session_id)
     if not target or target.user_id != user.id:
         raise HTTPException(404, "Session not found")
+    was_current = target.id == current.id
     db.delete(target)
     audit(db, user.id, "session.revoked", "session", str(session_id))
     db.commit()
-    return {"ok": True, "current_session": target.id == current.id}
+    return {"ok": True, "current_session": was_current}
 
 
 @app.post("/api/admin/users/{target_user_id}/revoke-sessions")
