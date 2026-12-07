@@ -5,6 +5,7 @@
 - [x] Separate backend and Frontserver source trees
 - [x] PostgreSQL-backed user, session, assessment, and audit models
 - [x] One-time administrator bootstrap
+- [x] Administrator/operator/viewer roles and admin-managed employee accounts
 - [x] Argon2 password hashing and opaque server-side sessions
 - [x] CSRF protection for state-changing authenticated requests
 - [x] Assessment record API and initial dashboard
