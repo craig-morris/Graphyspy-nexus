@@ -22,3 +22,17 @@ def test_role_allowlist_accepts_operator_and_admin():
     admin = User(username="admin", password_hash="unused", role="admin", is_active=True)
     assert require_role((operator, object()), "admin", "operator")[0] is operator
     assert require_role((admin, object()), "admin", "operator")[0] is admin
+
+
+
+def test_password_change_requires_strong_new_password():
+    from pydantic import ValidationError
+    from app.main import PasswordChange
+
+    with pytest.raises(ValidationError):
+        PasswordChange(current_password="current-password", new_password="too-short")
+    payload = PasswordChange(
+        current_password="current-password",
+        new_password="a-different-password-123",
+    )
+    assert len(payload.new_password) >= 14
