@@ -13,7 +13,7 @@ def test_health_connector_uses_only_fixed_health_path_and_shared_secret():
         return httpx.Response(200, json={"status": "ok"})
 
     async def run():
-        connector = GraphSpyHttpConnector("http://graphspy.internal:8080", "x" * 40)
+        connector = GraphSpyHttpConnector("http://10.80.0.1:8080", "x" * 40)
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             # The adapter owns its own client; test its request contract via the real mock transport
             original = httpx.AsyncClient
@@ -34,7 +34,7 @@ def test_health_connector_uses_only_fixed_health_path_and_shared_secret():
 
     snapshot = asyncio.run(run())
     assert snapshot.state == "healthy"
-    assert seen["url"] == "http://graphspy.internal:8080/health"
+    assert seen["url"] == "http://10.80.0.1:8080/health"
     assert seen["key"] == "x" * 40
 
 
@@ -50,3 +50,14 @@ def test_connector_rejects_user_controlled_paths_and_short_secrets():
             pass
         else:
             raise AssertionError("Unsafe connector configuration was accepted")
+
+
+
+def test_connector_rejects_public_and_hostname_targets():
+    for url in ["https://graphspy.example", "http://8.8.8.8:5000", "http://127.0.0.1:5000"]:
+        try:
+            GraphSpyHttpConnector(url, "x" * 40)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Non-private connector target was accepted")
