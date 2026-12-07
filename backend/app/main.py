@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Generator
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import VerificationError, VerifyMismatchError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -25,6 +25,9 @@ FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 hasher = PasswordHasher()
+# Perform an Argon2 verification even for unknown/disabled usernames so login
+# timing does not trivially disclose whether an account exists.
+DUMMY_PASSWORD_HASH = hasher.hash(secrets.token_urlsafe(32))
 
 class Base(DeclarativeBase):
     pass
@@ -203,12 +206,12 @@ def bootstrap(payload: Credentials, response: Response, db: Session = Depends(ge
 @app.post("/api/auth/login")
 def login(payload: Credentials, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == payload.username))
-    valid = False
-    if user and user.is_active:
-        try:
-            valid = hasher.verify(user.password_hash, payload.password)
-        except VerifyMismatchError:
-            valid = False
+    candidate_hash = user.password_hash if user and user.is_active else DUMMY_PASSWORD_HASH
+    try:
+        password_matches = hasher.verify(candidate_hash, payload.password)
+    except VerificationError:
+        password_matches = False
+    valid = bool(user and user.is_active and password_matches)
     if not valid:
         raise HTTPException(401, "Invalid username or password")
     csrf = set_session(response, user, db)
