@@ -5,6 +5,8 @@
 - Session cookies are HttpOnly, SameSite=Strict, and Secure by default.
 - State-changing authenticated API requests require the session CSRF token.
 - Initial administrator creation is one-time and requires a deployment secret. Remove BOOTSTRAP_TOKEN after setup.
+- Role checks separate administrators, operators, and read-only viewers; employee account creation and disable controls are administrator-only.
+- Disabled accounts are rejected at login and on every authenticated request. The last active administrator cannot be disabled.
 - Do not expose the backend port publicly. Put the Frontserver behind TLS before enabling Secure cookies.
 - Configure strong independent database and bootstrap secrets outside source control.
 - This foundation still needs rate limiting at the reverse proxy, backup/restore testing, dependency scanning, migration management, and an independent security review before production use.
