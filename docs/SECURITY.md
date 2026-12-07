@@ -8,6 +8,7 @@
 - Role checks separate administrators, operators, and read-only viewers; employee account creation and disable controls are administrator-only.
 - Disabled accounts are rejected at login and on every authenticated request; disabling an account revokes all of its active sessions.
 - Users can inspect and revoke their own sessions; administrators can revoke all sessions for an employee. Session tokens are never returned by the session-management API.
+- Users can change their password after verifying the current password; this revokes their other active sessions and rotates the current CSRF token.
 - Audit events are administrator-only and returned with bounded pagination.
 - Do not expose the backend port publicly. Put the Frontserver behind TLS before enabling Secure cookies.
 - Configure strong independent database and bootstrap secrets outside source control.
