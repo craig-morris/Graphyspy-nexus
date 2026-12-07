@@ -54,6 +54,22 @@ class AssessmentJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
+class BackgroundTask(Base):
+    __tablename__ = "background_tasks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_type: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    result: Mapped[str] = mapped_column(Text, default="")
+    last_error: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -234,6 +250,22 @@ def update_job(job_id: int, payload: JobUpdate, request: Request, db: Session = 
     audit(db, user.id, "job.updated", "assessment_job", str(job.id))
     db.commit()
     return {"id": job.id, "title": job.title, "scope": job.scope, "status": job.status, "notes": job.notes}
+
+@app.post("/api/tasks/connector-health", status_code=202)
+def enqueue_connector_health(request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, record = auth
+    require_csrf(request, record)
+    task = BackgroundTask(task_type="connector_health_snapshot", payload="{}", created_by=user.id)
+    db.add(task)
+    db.flush()
+    audit(db, user.id, "task.queued", "background_task", str(task.id))
+    db.commit()
+    return {"id": task.id, "status": task.status, "task_type": task.task_type}
+
+@app.get("/api/tasks")
+def list_tasks(db: Session = Depends(get_db), auth=Depends(current_session)):
+    rows = db.scalars(select(BackgroundTask).order_by(BackgroundTask.created_at.desc()).limit(100)).all()
+    return [{"id": row.id, "task_type": row.task_type, "status": row.status, "attempts": row.attempts, "created_at": row.created_at.isoformat(), "result": row.result, "last_error": row.last_error} for row in rows]
 
 @app.get("/api/audit")
 def list_audit(db: Session = Depends(get_db), auth=Depends(current_session)):
