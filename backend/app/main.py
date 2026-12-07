@@ -210,7 +210,7 @@ def login(payload: Credentials, response: Response, db: Session = Depends(get_db
     audit(db, user.id, "auth.login", "user", str(user.id))
     db.commit()
     response.headers["X-CSRF-Token"] = csrf
-    return {"username": user.username, "csrf_token": csrf}
+    return {"username": user.username, "role": user.role, "csrf_token": csrf}
 
 @app.get("/api/auth/me")
 def me(auth=Depends(current_session)):
