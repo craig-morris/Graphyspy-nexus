@@ -45,6 +45,7 @@ class SessionRecord(Base):
     csrf_hash: Mapped[str] = mapped_column(String(64))
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 class AssessmentJob(Base):
     __tablename__ = "assessment_jobs"
@@ -235,6 +236,51 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db), 
     response.delete_cookie("nexus_session", path="/")
     return {"ok": True}
 
+@app.get("/api/auth/sessions")
+def list_my_sessions(db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, current = auth
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(
+        select(SessionRecord).where(
+            SessionRecord.user_id == user.id,
+            SessionRecord.expires_at > now,
+        ).order_by(SessionRecord.created_at.desc())
+    ).all()
+    return [{"id": row.id, "current": row.id == current.id, "created_at": row.created_at.isoformat(), "expires_at": row.expires_at.isoformat()} for row in rows]
+
+
+@app.delete("/api/auth/sessions/{session_id}")
+def revoke_my_session(session_id: int, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, current = auth
+    require_csrf(request, current)
+    target = db.get(SessionRecord, session_id)
+    if not target or target.user_id != user.id:
+        raise HTTPException(404, "Session not found")
+    db.delete(target)
+    audit(db, user.id, "session.revoked", "session", str(session_id))
+    db.commit()
+    return {"ok": True, "current_session": target.id == current.id}
+
+
+@app.post("/api/admin/users/{target_user_id}/revoke-sessions")
+def revoke_user_sessions(target_user_id: int, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    actor, record = require_role(auth, "admin")
+    require_csrf(request, record)
+    target = db.get(User, target_user_id)
+    if not target:
+        raise HTTPException(404, "User not found")
+    result = db.execute(
+        select(SessionRecord).where(SessionRecord.user_id == target.id)
+    )
+    sessions = result.scalars().all()
+    count = len(sessions)
+    for session in sessions:
+        db.delete(session)
+    audit(db, actor.id, "user.sessions_revoked", "user", str(target.id))
+    db.commit()
+    return {"ok": True, "revoked": count}
+
+
 @app.get("/api/admin/users")
 def list_users(db: Session = Depends(get_db), auth=Depends(current_session)):
     require_role(auth, "admin")
@@ -268,6 +314,9 @@ def update_user_status(target_user_id: int, payload: UserStatusUpdate, request: 
         if admin_count <= 1:
             raise HTTPException(409, "The last active administrator cannot be disabled")
     target.is_active = payload.is_active
+    if not payload.is_active:
+        db.query(SessionRecord).filter(SessionRecord.user_id == target.id).delete(synchronize_session=False)
+        audit(db, actor.id, "user.sessions_revoked", "user", str(target.id))
     audit(db, actor.id, "user.enabled" if payload.is_active else "user.disabled", "user", str(target.id))
     db.commit()
     return {"id": target.id, "username": target.username, "role": target.role, "is_active": target.is_active}
@@ -322,10 +371,17 @@ def list_tasks(db: Session = Depends(get_db), auth=Depends(current_session)):
     return [{"id": row.id, "task_type": row.task_type, "status": row.status, "attempts": row.attempts, "created_at": row.created_at.isoformat(), "result": row.result, "last_error": row.last_error} for row in rows]
 
 @app.get("/api/audit")
-def list_audit(db: Session = Depends(get_db), auth=Depends(current_session)):
+def list_audit(limit: int = 100, offset: int = 0, db: Session = Depends(get_db), auth=Depends(current_session)):
     require_role(auth, "admin")
-    rows = db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(100)).all()
-    return [{"id": x.id, "user_id": x.user_id, "action": x.action, "object_type": x.object_type, "object_id": x.object_id, "created_at": x.created_at.isoformat()} for x in rows]
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    rows = db.execute(
+        select(AuditEvent, User.username)
+        .outerjoin(User, User.id == AuditEvent.user_id)
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+    return [{"id": event.id, "user_id": event.user_id, "username": username or "System", "action": event.action, "object_type": event.object_type, "object_id": event.object_id, "created_at": event.created_at.isoformat()} for event, username in rows]
 
 
 @app.get("/api/integrations/graphspy/status")
