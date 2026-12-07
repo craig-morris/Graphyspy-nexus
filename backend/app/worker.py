@@ -1,7 +1,8 @@
 """Durable, bounded worker for explicitly allowlisted internal tasks.
 
-This worker does not execute assessment scopes or arbitrary commands and does not
-contact GraphSpy. The connector health task uses the disabled adapter only.
+This worker does not execute assessment scopes or arbitrary commands. Its only
+GraphSpy interaction is the optional, fixed-path read-only health connector;
+that connector remains disabled unless explicitly configured.
 """
 import asyncio
 import json
