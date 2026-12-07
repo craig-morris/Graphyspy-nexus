@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import or_, select
 from app.main import BackgroundTask, SessionLocal
-from app.connectors.disabled import DisabledConnector
+from app.connectors.factory import get_graphspy_connector
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("nexus.worker")
@@ -56,7 +56,7 @@ def claim_task():
 async def execute_task(task_type: str) -> dict:
     if task_type != "connector_health_snapshot":
         raise ValueError("Unsupported task type")
-    snapshot = await DisabledConnector().fetch_snapshot()
+    snapshot = await get_graphspy_connector().fetch_snapshot()
     return {
         "connector": "graphspy",
         "state": snapshot.state,
