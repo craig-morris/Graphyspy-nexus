@@ -13,6 +13,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
   backend:
     build: ../backend
     restart: unless-stopped
@@ -22,8 +33,14 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://localhost}
       SESSION_HOURS: ${SESSION_HOURS:-12}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       db:
+        condition: service_healthy
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
   frontserver:
     build: ../frontserver
@@ -34,3 +51,4 @@ services:
       - backend
 volumes:
   postgres_data:
+  redis_data:
