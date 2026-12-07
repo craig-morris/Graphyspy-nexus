@@ -6,8 +6,9 @@ set -Eeuo pipefail
 python3 - "$GRAPHSPY_WG_IP" <<'PY'
 import ipaddress, sys
 ip = ipaddress.ip_address(sys.argv[1])
-if not isinstance(ip, ipaddress.IPv4Address) or not ip.is_private or ip.is_loopback or ip.is_link_local:
-    raise SystemExit("GraphSpy target must be a private IPv4 WireGuard address.")
+allowed = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"), ipaddress.ip_network("192.168.0.0/16"))
+if not isinstance(ip, ipaddress.IPv4Address) or not any(ip in network for network in allowed):
+    raise SystemExit("GraphSpy target must be an RFC1918 private IPv4 WireGuard address.")
 PY
 ROUTE="$(ip route get "$GRAPHSPY_WG_IP")"
 if ! grep -Eq "(^| )dev $WG_INTERFACE( |$)" <<<"$ROUTE"; then
