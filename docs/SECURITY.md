@@ -1,6 +1,7 @@
 # Security notes
 
 - Passwords are hashed with Argon2id through argon2-cffi.
+- Login performs a dummy Argon2 verification for unknown and disabled usernames to reduce username-enumeration timing differences; login failures use the same response.
 - Sessions use random opaque values; only SHA-256 digests are stored server-side.
 - Session cookies are HttpOnly, SameSite=Strict, and Secure by default.
 - State-changing authenticated API requests require the session CSRF token.
