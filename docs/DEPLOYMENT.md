@@ -8,7 +8,9 @@
 6. The host Nginx proxy must overwrite `X-Forwarded-For` and `X-Real-IP` using the actual client address, as shown in the example. Do not accept client-supplied forwarding headers. The internal frontserver preserves the trusted single-address header for the API rate limiter.
 7. Create the first administrator using `POST /api/auth/bootstrap` with username, a password of at least 14 characters, and `bootstrap_token`. The response returns the CSRF token. Store it only in the browser session; do not log it.
 8. Remove `BOOTSTRAP_TOKEN` from the runtime environment and restart the backend after successful setup. Bootstrap also permanently closes after the first user exists.
-9. Verify the public HTTPS site, sign in, create a test assessment record, and confirm audit events. Test database backups and restoration before operational use.
-10. Keep GraphSpy's listener private on VPS 1. Do not enable the Nexus connector until a reviewed, read-only GraphSpy health interface is actually implemented and the private VPS-to-VPS route is verified.
+9. Verify the public HTTPS site, sign in, create a test assessment record, and confirm audit events and session revocation.
+10. Configure and verify the private WireGuard route using `docs/PRIVATE_GRAPHSPY_NETWORK.md`. The included script checks the route and TCP reachability but does not verify GraphSpy's HTTP/API contract.
+11. Create a PostgreSQL backup and run the isolated restore test using `docs/BACKUP_RESTORE.md` before operational use.
+12. Keep GraphSpy's listener private on VPS 1. Do not enable the Nexus connector until a reviewed, read-only GraphSpy health interface is actually implemented and the private VPS-to-VPS route is verified.
 
 No deployment to AWS is performed by repository changes. Production rollout requires explicit approval and environment-specific review.
