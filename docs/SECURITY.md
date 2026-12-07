@@ -1,0 +1,12 @@
+# Security notes
+
+- Passwords are hashed with Argon2id through argon2-cffi.
+- Sessions use random opaque values; only SHA-256 digests are stored server-side.
+- Session cookies are HttpOnly, SameSite=Strict, and Secure by default.
+- State-changing authenticated API requests require the session CSRF token.
+- Initial administrator creation is one-time and requires a deployment secret. Remove BOOTSTRAP_TOKEN after setup.
+- Do not expose the backend port publicly. Put the Frontserver behind TLS before enabling Secure cookies.
+- Configure strong independent database and bootstrap secrets outside source control.
+- This foundation still needs rate limiting at the reverse proxy, backup/restore testing, dependency scanning, migration management, and an independent security review before production use.
+
+No password, MFA response, reusable access/refresh token, cookie, or PRT is requested or stored by this application.
