@@ -100,6 +100,10 @@ class UserCreate(BaseModel):
 class UserStatusUpdate(BaseModel):
     is_active: bool
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=14, max_length=256)
+
 class JobCreate(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     scope: str = Field(min_length=3, max_length=500)
@@ -225,6 +229,31 @@ def rotate_csrf(db: Session = Depends(get_db), auth=Depends(current_session)):
     record.csrf_hash = digest(csrf)
     db.commit()
     return {"csrf_token": csrf}
+
+@app.post("/api/auth/password")
+def change_password(payload: PasswordChange, request: Request, response: Response, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, current = auth
+    require_csrf(request, current)
+    try:
+        valid = hasher.verify(user.password_hash, payload.current_password)
+    except VerifyMismatchError:
+        valid = False
+    if not valid:
+        raise HTTPException(403, "Current password is incorrect")
+    if hmac.compare_digest(payload.current_password, payload.new_password):
+        raise HTTPException(422, "New password must be different")
+    user.password_hash = hasher.hash(payload.new_password)
+    db.query(SessionRecord).filter(
+        SessionRecord.user_id == user.id,
+        SessionRecord.id != current.id,
+    ).delete(synchronize_session=False)
+    csrf = secrets.token_urlsafe(32)
+    current.csrf_hash = digest(csrf)
+    audit(db, user.id, "auth.password_changed", "user", str(user.id))
+    db.commit()
+    response.headers["X-CSRF-Token"] = csrf
+    return {"ok": True, "csrf_token": csrf, "other_sessions_revoked": True}
+
 
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response, db: Session = Depends(get_db), auth=Depends(current_session)):
