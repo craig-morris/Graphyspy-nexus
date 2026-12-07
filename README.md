@@ -22,10 +22,11 @@ GraphSpy Nexus is a standalone control plane for authorized assessment planning,
 - CSRF validation for state-changing authenticated requests
 - Assessment record create/list/update API
 - Audit event records
-- Independent Frontserver dashboard
+- Independent Frontserver dashboard with classic admin-console styling and branded SVG favicon
+- Redis-backed shared polling coordination primitives (leases, cache publication, and token-bucket budgets)
 - Docker Compose deployment layout and initial CI workflow
 
-Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. The GraphSpy connector remains unimplemented and disabled.
+Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. The GraphSpy connector remains unimplemented and disabled. Redis polling primitives are present, but no GraphSpy requests are issued yet. See `docs/POLLING_SCALE.md` for the intended high-traffic design.
 
 ## Security boundary
 
