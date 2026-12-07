@@ -67,8 +67,9 @@ services:
   frontserver:
     build: ../frontserver
     restart: unless-stopped
+    # Host Nginx terminates TLS; keep the HTTP origin reachable only on loopback.
     ports:
-      - "${HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     depends_on:
       - backend
 volumes:
