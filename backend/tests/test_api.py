@@ -21,3 +21,16 @@ def test_jobs_require_authentication():
 def test_bootstrap_is_disabled_without_secret():
     response = client.post("/api/auth/bootstrap", json={"username":"administrator","password":"a-long-password-for-testing-123"})
     assert response.status_code == 403
+
+
+def test_health_live_has_request_id_and_security_headers():
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert response.headers.get("x-request-id")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+
+def test_readiness_checks_database():
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
