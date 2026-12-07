@@ -34,6 +34,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20), default="operator")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 class SessionRecord(Base):
@@ -89,6 +91,14 @@ class Credentials(BaseModel):
     password: str = Field(min_length=14, max_length=256)
     bootstrap_token: str | None = None
 
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=14, max_length=256)
+    role: str = Field(default="operator", pattern=r"^(admin|operator|viewer)$")
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool
+
 class JobCreate(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     scope: str = Field(min_length=3, max_length=500)
@@ -121,8 +131,14 @@ def current_session(request: Request, db: Session = Depends(get_db)) -> tuple[Us
     if not record or record.expires_at.replace(tzinfo=timezone.utc) <= now:
         raise HTTPException(401, "Session expired")
     user = db.get(User, record.user_id)
-    if not user:
-        raise HTTPException(401, "Invalid session")
+    if not user or not user.is_active:
+        raise HTTPException(401, "Invalid or disabled account")
+    return user, record
+
+def require_role(auth: tuple[User, SessionRecord], *allowed: str) -> tuple[User, SessionRecord]:
+    user, record = auth
+    if user.role not in allowed:
+        raise HTTPException(403, "Your account does not have permission to perform this action")
     return user, record
 
 def require_csrf(request: Request, record: SessionRecord) -> None:
@@ -170,7 +186,7 @@ def bootstrap(payload: Credentials, response: Response, db: Session = Depends(ge
         raise HTTPException(403, "Bootstrap is disabled or token is invalid")
     if db.scalar(select(User.id).limit(1)) is not None:
         raise HTTPException(409, "Administrator already exists; bootstrap is closed")
-    user = User(username=payload.username, password_hash=hasher.hash(payload.password))
+    user = User(username=payload.username, password_hash=hasher.hash(payload.password), role="admin", is_active=True)
     db.add(user)
     db.flush()
     csrf = set_session(response, user, db)
@@ -199,7 +215,7 @@ def login(payload: Credentials, response: Response, db: Session = Depends(get_db
 @app.get("/api/auth/me")
 def me(auth=Depends(current_session)):
     user, _ = auth
-    return {"username": user.username}
+    return {"username": user.username, "role": user.role}
 
 @app.post("/api/auth/csrf")
 def rotate_csrf(db: Session = Depends(get_db), auth=Depends(current_session)):
@@ -219,6 +235,43 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db), 
     response.delete_cookie("nexus_session", path="/")
     return {"ok": True}
 
+@app.get("/api/admin/users")
+def list_users(db: Session = Depends(get_db), auth=Depends(current_session)):
+    require_role(auth, "admin")
+    rows = db.scalars(select(User).order_by(User.created_at.asc())).all()
+    return [{"id": row.id, "username": row.username, "role": row.role, "is_active": row.is_active, "created_at": row.created_at.isoformat()} for row in rows]
+
+@app.post("/api/admin/users", status_code=201)
+def create_user(payload: UserCreate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, record = require_role(auth, "admin")
+    require_csrf(request, record)
+    if db.scalar(select(User.id).where(User.username == payload.username)) is not None:
+        raise HTTPException(409, "Username already exists")
+    created = User(username=payload.username, password_hash=hasher.hash(payload.password), role=payload.role, is_active=True)
+    db.add(created)
+    db.flush()
+    audit(db, user.id, "user.created", "user", str(created.id))
+    db.commit()
+    return {"id": created.id, "username": created.username, "role": created.role, "is_active": created.is_active}
+
+@app.patch("/api/admin/users/{target_user_id}/status")
+def update_user_status(target_user_id: int, payload: UserStatusUpdate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
+    actor, record = require_role(auth, "admin")
+    require_csrf(request, record)
+    target = db.get(User, target_user_id)
+    if not target:
+        raise HTTPException(404, "User not found")
+    if target.id == actor.id and not payload.is_active:
+        raise HTTPException(409, "You cannot disable your own administrator account")
+    if target.role == "admin" and target.is_active and not payload.is_active:
+        admin_count = len(db.scalars(select(User.id).where(User.role == "admin", User.is_active.is_(True))).all())
+        if admin_count <= 1:
+            raise HTTPException(409, "The last active administrator cannot be disabled")
+    target.is_active = payload.is_active
+    audit(db, actor.id, "user.enabled" if payload.is_active else "user.disabled", "user", str(target.id))
+    db.commit()
+    return {"id": target.id, "username": target.username, "role": target.role, "is_active": target.is_active}
+
 @app.get("/api/jobs")
 def list_jobs(db: Session = Depends(get_db), auth=Depends(current_session)):
     rows = db.scalars(select(AssessmentJob).order_by(AssessmentJob.created_at.desc()).limit(200)).all()
@@ -226,7 +279,7 @@ def list_jobs(db: Session = Depends(get_db), auth=Depends(current_session)):
 
 @app.post("/api/jobs", status_code=201)
 def create_job(payload: JobCreate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
-    user, record = auth
+    user, record = require_role(auth, "admin", "operator")
     require_csrf(request, record)
     job = AssessmentJob(title=payload.title, scope=payload.scope, notes=payload.notes, created_by=user.id)
     db.add(job)
@@ -237,7 +290,7 @@ def create_job(payload: JobCreate, request: Request, db: Session = Depends(get_d
 
 @app.patch("/api/jobs/{job_id}")
 def update_job(job_id: int, payload: JobUpdate, request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
-    user, record = auth
+    user, record = require_role(auth, "admin", "operator")
     require_csrf(request, record)
     job = db.get(AssessmentJob, job_id)
     if not job:
@@ -254,7 +307,7 @@ def update_job(job_id: int, payload: JobUpdate, request: Request, db: Session = 
 
 @app.post("/api/tasks/connector-health", status_code=202)
 def enqueue_connector_health(request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
-    user, record = auth
+    user, record = require_role(auth, "admin", "operator")
     require_csrf(request, record)
     task = BackgroundTask(task_type="connector_health_snapshot", payload="{}", created_by=user.id)
     db.add(task)
@@ -270,6 +323,7 @@ def list_tasks(db: Session = Depends(get_db), auth=Depends(current_session)):
 
 @app.get("/api/audit")
 def list_audit(db: Session = Depends(get_db), auth=Depends(current_session)):
+    require_role(auth, "admin")
     rows = db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(100)).all()
     return [{"id": x.id, "user_id": x.user_id, "action": x.action, "object_type": x.object_type, "object_id": x.object_id, "created_at": x.created_at.isoformat()} for x in rows]
 
