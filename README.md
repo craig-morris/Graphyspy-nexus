@@ -49,4 +49,4 @@ See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/BACKUP_RESTORE.md`, `docs/PR
 
 ## Release status
 
-Initial development foundation only. It is not yet production-approved. CI validation, deployment-specific WireGuard and firewall verification, a real backup/restore exercise on a disposable database, monitoring, and an independent security review are still required. No AWS resources have been changed by these commits.
+Development foundation with passing automated backend tests, deployment-script syntax checks, and frontend production build (CI run #113). It is not yet production-approved: deployment-specific WireGuard and firewall verification, a real backup/restore exercise on a disposable database, monitoring, and an independent security review remain outstanding. No deployment or VPS changes have been made.
