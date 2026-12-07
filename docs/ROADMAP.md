@@ -9,24 +9,28 @@
 - [x] CSRF protection for state-changing authenticated requests
 - [x] Assessment record API and initial dashboard
 - [x] Docker Compose deployment layout
-- [x] Classic administration-console visual theme
+- [x] Light administration-console visual theme
 - [x] Branded SVG favicon
 - [x] Redis service for shared polling coordination
 - [x] Distributed refresh lease, shared snapshot cache, and token-bucket primitives
+- [x] Alembic schema migrations and durable allow-listed background-task worker foundation
+- [x] Backend health/readiness checks and initial request hardening
+- [x] Public Frontserver / private API service topology in Compose
 
 ## Before production
 
-- [ ] Run CI and resolve all failures
+- [ ] Validate migrations against a clean database and document safe adoption of any existing schema
+- [ ] Run CI after the latest worker and migration changes; resolve failures
 - [ ] Add simulated connector load tests and tune polling limits from measurements
-- [ ] Implement a separately reviewed, read-only GraphSpy adapter (disabled until approved)
-- [ ] Add database migrations and migration rollback procedure
-- [ ] Add reverse-proxy rate limits and security headers
+- [ ] Implement and review a narrow GraphSpy connector contract before enabling any GraphSpy calls
+- [ ] Add reverse-proxy rate limits, trusted-proxy configuration, and security headers
 - [ ] Add backup/restore automation and verify recovery
 - [ ] Add structured logging, monitoring, and alerting
 - [ ] Complete TLS/domain deployment configuration
 - [ ] Independent security review and authorization workflow review
 
-## Later, subject to explicit approval
+## Explicitly out of scope
 
-- [ ] Design a narrow GraphSpy adapter after reviewing the exact safe interface
-- [ ] Keep connector disabled by default; no raw credential/device-code handling, token export, session/cookie/PRT collection, MFA capture, or arbitrary command execution
+- Public relay/display of GraphSpy-generated Microsoft device-authentication codes
+- Credential, MFA response, reusable token, cookie, or PRT collection/export
+- Arbitrary GraphSpy API proxying, shell commands, or unrestricted execution
