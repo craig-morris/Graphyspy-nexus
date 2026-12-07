@@ -19,7 +19,7 @@ jobs:
       - run: pytest -q
       - name: Validate deployment scripts
         working-directory: .
-        run: for script in deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh; do bash -n "$script"; done
+        run: for script in deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh deploy/preflight-vps2.sh; do bash -n "$script"; done
   frontserver:
     runs-on: ubuntu-latest
     defaults:
