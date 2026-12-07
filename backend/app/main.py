@@ -18,7 +18,7 @@ BOOTSTRAP_TOKEN = os.getenv("BOOTSTRAP_TOKEN", "")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 SESSION_HOURS = max(1, min(int(os.getenv("SESSION_HOURS", "12")), 72))
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 hasher = PasswordHasher()
 
