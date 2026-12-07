@@ -9,10 +9,16 @@
 - [x] CSRF protection for state-changing authenticated requests
 - [x] Assessment record API and initial dashboard
 - [x] Docker Compose deployment layout
+- [x] Classic administration-console visual theme
+- [x] Branded SVG favicon
+- [x] Redis service for shared polling coordination
+- [x] Distributed refresh lease, shared snapshot cache, and token-bucket primitives
 
 ## Before production
 
 - [ ] Run CI and resolve all failures
+- [ ] Add simulated connector load tests and tune polling limits from measurements
+- [ ] Implement a separately reviewed, read-only GraphSpy adapter (disabled until approved)
 - [ ] Add database migrations and migration rollback procedure
 - [ ] Add reverse-proxy rate limits and security headers
 - [ ] Add backup/restore automation and verify recovery
