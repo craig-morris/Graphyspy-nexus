@@ -155,8 +155,16 @@ def login(payload: Credentials, response: Response, db: Session = Depends(get_db
 
 @app.get("/api/auth/me")
 def me(auth=Depends(current_session)):
+    user, _ = auth
+    return {"username": user.username}
+
+@app.post("/api/auth/csrf")
+def rotate_csrf(db: Session = Depends(get_db), auth=Depends(current_session)):
     user, record = auth
-    return {"username": user.username, "csrf_token": "session-csrf-required"}
+    csrf = secrets.token_urlsafe(32)
+    record.csrf_hash = digest(csrf)
+    db.commit()
+    return {"csrf_token": csrf}
 
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response, db: Session = Depends(get_db), auth=Depends(current_session)):
