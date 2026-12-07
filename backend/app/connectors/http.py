@@ -1,5 +1,6 @@
 """Narrow GraphSpy connector: a single configured health read, never a raw proxy."""
 from datetime import datetime, timezone
+import ipaddress
 from urllib.parse import urlsplit
 
 import httpx
@@ -14,6 +15,12 @@ class GraphSpyHttpConnector:
         parsed = urlsplit(base_url)
         if parsed.scheme not in {"https", "http"} or not parsed.hostname:
             raise ValueError("GraphSpy base URL must be an absolute HTTP(S) URL")
+        try:
+            address = ipaddress.ip_address(parsed.hostname)
+        except ValueError as exc:
+            raise ValueError("GraphSpy base URL must use a literal private WireGuard IP address") from exc
+        if not address.is_private or address.is_loopback or address.is_link_local or address.is_multicast or address.is_reserved:
+            raise ValueError("GraphSpy base URL must use a private, non-loopback WireGuard IP address")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("GraphSpy base URL must not contain credentials, query, or fragment")
         if parsed.path not in {"", "/"}:
