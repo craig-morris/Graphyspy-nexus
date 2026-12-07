@@ -1,10 +1,10 @@
+import asyncio
 import pytest
 from app.connectors.base import ConnectorSnapshot
 from app.connectors.disabled import DisabledConnector
 
-@pytest.mark.asyncio
-async def test_graphspy_connector_is_disabled_by_default():
-    snapshot = await DisabledConnector().fetch_snapshot()
+def test_graphspy_connector_is_disabled_by_default():
+    snapshot = asyncio.run(DisabledConnector().fetch_snapshot())
     assert snapshot.state == "disabled"
     assert "not configured" in snapshot.message
 
