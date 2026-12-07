@@ -12,6 +12,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy import text as sql_text
+from redis.exceptions import RedisError
+from .hardening import RequestHardeningMiddleware
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://nexus:nexus@db:5432/nexus")
 BOOTSTRAP_TOKEN = os.getenv("BOOTSTRAP_TOKEN", "")
@@ -62,7 +65,8 @@ class AuditEvent(Base):
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="GraphSpy Nexus API", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_ORIGIN], allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-CSRF-Token"])
+app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_ORIGIN], allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID"])
+app.add_middleware(RequestHardeningMiddleware)
 
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -117,9 +121,32 @@ def set_session(response: Response, user: User, db: Session) -> str:
     response.set_cookie("nexus_session", token, httponly=True, secure=COOKIE_SECURE, samesite="strict", max_age=SESSION_HOURS * 3600, path="/")
     return csrf
 
+@app.get("/health/live")
+def health_live():
+    return {"status": "ok", "service": "nexus-api"}
+
+@app.get("/health/ready")
+def health_ready():
+    try:
+        with engine.connect() as connection:
+            connection.execute(sql_text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "Database unavailable")
+    redis_url = os.getenv("REDIS_URL", "")
+    if redis_url:
+        import redis as redis_sync
+        client = redis_sync.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
+        try:
+            client.ping()
+        except RedisError:
+            raise HTTPException(503, "Coordination service unavailable")
+        finally:
+            client.close()
+    return {"status": "ready", "service": "nexus-api"}
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "nexus-api"}
+    return health_live()
 
 @app.post("/api/auth/bootstrap")
 def bootstrap(payload: Credentials, response: Response, db: Session = Depends(get_db)):
