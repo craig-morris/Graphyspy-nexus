@@ -30,10 +30,10 @@ After the tunnel and firewall are configured by an authorized infrastructure ope
 GRAPHSPY_WG_IP=10.80.0.1 WG_INTERFACE=wg0 GRAPHSPY_PORT=5000 bash deploy/check-private-graphspy.sh
 ```
 
-Replace the example address, interface, and port with the actual configuration. The script checks that the destination is a private IPv4 address, the OS route uses the expected WireGuard interface, and the TCP listener is reachable. It does not alter firewall rules or GraphSpy, and it does not test HTTP/API behavior. Run a separate external reachability check from outside both VPSs to confirm the GraphSpy port is not publicly reachable.
+Replace the example address, interface, and port with the actual configuration. The script checks that the destination is an RFC1918 private IPv4 address, the OS route uses the expected WireGuard interface, and the TCP listener is reachable. It does not alter firewall rules or GraphSpy, and it does not test HTTP/API behavior. Run a separate external reachability check from outside both VPSs to confirm the GraphSpy port is not publicly reachable.
 
 ## Connector contract status
 
-The current Nexus connector is disabled by default. It expects a fixed GET `/health` path and an `X-Nexus-Connector-Key` shared-secret header. This is a proposed contract, not a verified feature of the existing GraphSpy application. Nexus rejects hostnames and public IPs as connector targets; configure only a literal private WireGuard IP. Do not enable the adapter until GraphSpy's actual read-only health interface and authentication behavior have been independently verified and explicitly approved.
+The current Nexus connector is disabled by default. It expects a fixed GET `/health` path and an `X-Nexus-Connector-Key` shared-secret header. This is a proposed contract, not a verified feature of the existing GraphSpy application. Nexus rejects hostnames, non-RFC1918 addresses, and IPv6 targets; configure only a literal RFC1918 private IPv4 WireGuard IP. Do not enable the adapter until GraphSpy's actual read-only health interface and authentication behavior have been independently verified and explicitly approved.
 
 The connector is not a general-purpose proxy. It accepts no browser-supplied URL, path, method, headers, or body. No GraphSpy repository changes are included in this work.
