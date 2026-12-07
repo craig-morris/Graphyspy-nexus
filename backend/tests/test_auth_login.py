@@ -42,7 +42,7 @@ def test_disabled_user_uses_dummy_hash(monkeypatch):
         is_active=False,
     )
     calls = []
-    monkeypatch.setattr(hasher, "verify", lambda encoded, password: calls.append((encoded, password)) or False)
+    monkeypatch.setattr(PasswordHasher, "verify", lambda self, encoded, password: calls.append((encoded, password)) or False)
 
     assert verify_login_password(user, "submitted-password-2026") is False
     assert calls == [(DUMMY_PASSWORD_HASH, "submitted-password-2026")]
