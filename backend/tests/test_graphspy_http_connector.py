@@ -54,10 +54,17 @@ def test_connector_rejects_user_controlled_paths_and_short_secrets():
 
 
 def test_connector_rejects_public_and_hostname_targets():
-    for url in ["https://graphspy.example", "http://8.8.8.8:5000", "http://127.0.0.1:5000"]:
+    for url in ["https://graphspy.example", "http://8.8.8.8:5000", "http://127.0.0.1:5000", "http://100.64.0.1:5000", "http://192.0.2.10:5000", "http://[fd00::1]:5000"]:
         try:
             GraphSpyHttpConnector(url, "x" * 40)
         except ValueError:
             pass
         else:
             raise AssertionError("Non-private connector target was accepted")
+
+
+
+def test_connector_accepts_only_rfc1918_private_ipv4_ranges():
+    for url in ["http://10.80.0.1:5000", "http://172.16.10.2:5000", "http://192.168.50.2:5000"]:
+        connector = GraphSpyHttpConnector(url, "x" * 40)
+        assert connector.base_url == url
