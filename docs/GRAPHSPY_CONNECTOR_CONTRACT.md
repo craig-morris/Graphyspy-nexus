@@ -12,6 +12,6 @@ Expected adapter contract:
 - Response handling: HTTP status only; response body is not forwarded to the browser
 - Browser API: authenticated Nexus session required; returns only normalized state, timestamp, and generic message
 
-**This is a proposed contract, not a claim about the existing GraphSpy application.** The GraphSpy repository's documented default is a local web listener on port 5000; its documentation does not confirm this health endpoint or header. The Nexus adapter now also requires a literal private WireGuard IP address (not a hostname or public IP). It therefore remains disabled and is not production-ready until the actual existing engine interface and private route are verified. No changes have been made to GraphSpy.
+**This is a proposed contract, not a claim about the existing GraphSpy application.** The GraphSpy repository's documented default is a local web listener on port 5000; its documentation does not confirm this health endpoint or header. The Nexus adapter now also requires a literal RFC1918 private IPv4 WireGuard address (not a hostname, shared-address, documentation, or public IP). It therefore remains disabled and is not production-ready until the actual existing engine interface and private route are verified. No changes have been made to GraphSpy.
 
 The adapter is deliberately not a general-purpose HTTP proxy. It does not accept browser-supplied URLs, paths, methods, headers, or request bodies.
