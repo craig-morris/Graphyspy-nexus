@@ -26,7 +26,7 @@ GraphSpy Nexus is a standalone control plane for authorized assessment planning,
 - Persisted audit events with an administrator-only, paginated audit-log screen
 - Independent Frontserver dashboard with classic admin-console styling and branded SVG favicon
 - Redis-backed shared polling coordination primitives (leases, cache publication, and token-bucket budgets)
-- Docker Compose deployment layout and initial CI workflow
+- Docker Compose deployment layout, a read-only VPS 2 configuration preflight, and CI workflow
 
 Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. A fixed-path, read-only GraphSpy health connector skeleton is present but remains disabled because the existing GraphSpy endpoint/header contract has not been verified. Redis polling primitives are present; no authentication-code relay or general GraphSpy proxy is provided. See `docs/POLLING_SCALE.md` for the intended high-traffic design.
 
