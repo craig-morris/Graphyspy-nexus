@@ -20,15 +20,15 @@ GraphSpy Nexus is a standalone control plane for authorized assessment planning,
 - Administrator, operator, and read-only employee roles
 - Administrator-managed employee accounts with enable/disable controls
 - Argon2 password hashing
-- Opaque server-side sessions with HttpOnly/SameSite cookies
+- Opaque server-side sessions with HttpOnly/SameSite cookies, per-user session listing, self-revocation, administrator revocation, and revocation on account disable
 - CSRF validation for state-changing authenticated requests
 - Assessment record create/list/update API
-- Audit event records
+- Persisted audit events with an administrator-only, paginated audit-log screen
 - Independent Frontserver dashboard with classic admin-console styling and branded SVG favicon
 - Redis-backed shared polling coordination primitives (leases, cache publication, and token-bucket budgets)
 - Docker Compose deployment layout and initial CI workflow
 
-Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. The GraphSpy connector remains unimplemented and disabled. Redis polling primitives are present, but no GraphSpy requests are issued yet. See `docs/POLLING_SCALE.md` for the intended high-traffic design.
+Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. A fixed-path, read-only GraphSpy health connector skeleton is present but remains disabled because the existing GraphSpy endpoint/header contract has not been verified. Redis polling primitives are present; no authentication-code relay or general GraphSpy proxy is provided. See `docs/POLLING_SCALE.md` for the intended high-traffic design.
 
 ## Security boundary
 
@@ -45,8 +45,8 @@ The project does not expose GraphSpy's raw device-code endpoints, credential dat
 4. Put the web service behind TLS before exposing it publicly. The backend and database should not be directly internet-accessible.
 5. Create the first administrator with `POST /api/auth/bootstrap`, then remove `BOOTSTRAP_TOKEN` from the runtime environment.
 
-See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, and `docs/ROADMAP.md`.
+See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/BACKUP_RESTORE.md`, `docs/PRIVATE_GRAPHSPY_NETWORK.md`, and `docs/ROADMAP.md`.
 
 ## Release status
 
-Initial development foundation only. It is not yet production-approved. CI results, migration management, rate limiting, TLS configuration, backup/restore testing, monitoring, and an independent security review are still required. No AWS resources have been changed by these commits.
+Initial development foundation only. It is not yet production-approved. CI validation, deployment-specific WireGuard and firewall verification, a real backup/restore exercise on a disposable database, monitoring, and an independent security review are still required. No AWS resources have been changed by these commits.
