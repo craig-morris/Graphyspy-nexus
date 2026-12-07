@@ -203,16 +203,20 @@ def bootstrap(payload: Credentials, response: Response, db: Session = Depends(ge
     response.headers["X-CSRF-Token"] = csrf
     return {"username": user.username, "csrf_token": csrf}
 
+def verify_login_password(user: User | None, password: str) -> bool:
+    """Verify a real or dummy Argon2 hash without disclosing account existence."""
+    candidate_hash = user.password_hash if user and user.is_active else DUMMY_PASSWORD_HASH
+    try:
+        password_matches = hasher.verify(candidate_hash, password)
+    except VerificationError:
+        password_matches = False
+    return bool(user and user.is_active and password_matches)
+
+
 @app.post("/api/auth/login")
 def login(payload: Credentials, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == payload.username))
-    candidate_hash = user.password_hash if user and user.is_active else DUMMY_PASSWORD_HASH
-    try:
-        password_matches = hasher.verify(candidate_hash, payload.password)
-    except VerificationError:
-        password_matches = False
-    valid = bool(user and user.is_active and password_matches)
-    if not valid:
+    if not verify_login_password(user, payload.password):
         raise HTTPException(401, "Invalid username or password")
     csrf = set_session(response, user, db)
     audit(db, user.id, "auth.login", "user", str(user.id))
