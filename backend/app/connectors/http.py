@@ -19,8 +19,9 @@ class GraphSpyHttpConnector:
             address = ipaddress.ip_address(parsed.hostname)
         except ValueError as exc:
             raise ValueError("GraphSpy base URL must use a literal private WireGuard IP address") from exc
-        if not address.is_private or address.is_loopback or address.is_link_local or address.is_multicast or address.is_reserved:
-            raise ValueError("GraphSpy base URL must use a private, non-loopback WireGuard IP address")
+        allowed_networks = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"), ipaddress.ip_network("192.168.0.0/16"))
+        if not isinstance(address, ipaddress.IPv4Address) or not any(address in network for network in allowed_networks):
+            raise ValueError("GraphSpy base URL must use an RFC1918 private IPv4 WireGuard address")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("GraphSpy base URL must not contain credentials, query, or fragment")
         if parsed.path not in {"", "/"}:
