@@ -17,6 +17,8 @@ GraphSpy Nexus is a standalone control plane for authorized assessment planning,
 ## Implemented foundation
 
 - One-time administrator bootstrap
+- Administrator, operator, and read-only employee roles
+- Administrator-managed employee accounts with enable/disable controls
 - Argon2 password hashing
 - Opaque server-side sessions with HttpOnly/SameSite cookies
 - CSRF validation for state-changing authenticated requests
