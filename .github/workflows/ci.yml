@@ -17,6 +17,9 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest httpx
       - run: pytest -q
+      - name: Validate deployment scripts
+        working-directory: .
+        run: bash -n deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh
   frontserver:
     runs-on: ubuntu-latest
     defaults:
