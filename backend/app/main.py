@@ -15,6 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 from sqlalchemy import text as sql_text
 from redis.exceptions import RedisError
 from .hardening import RequestHardeningMiddleware
+from .connectors.factory import get_graphspy_connector
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://nexus:nexus@db:5432/nexus")
 BOOTSTRAP_TOKEN = os.getenv("BOOTSTRAP_TOKEN", "")
@@ -271,3 +272,22 @@ def list_tasks(db: Session = Depends(get_db), auth=Depends(current_session)):
 def list_audit(db: Session = Depends(get_db), auth=Depends(current_session)):
     rows = db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(100)).all()
     return [{"id": x.id, "user_id": x.user_id, "action": x.action, "object_type": x.object_type, "object_id": x.object_id, "created_at": x.created_at.isoformat()} for x in rows]
+
+
+@app.get("/api/integrations/graphspy/status")
+async def graphspy_status(db: Session = Depends(get_db), auth=Depends(current_session)):
+    user, _ = auth
+    try:
+        snapshot = await get_graphspy_connector().fetch_snapshot()
+    except (ValueError, OSError):
+        snapshot = None
+    if snapshot is None:
+        raise HTTPException(503, "GraphSpy connector configuration is invalid")
+    audit(db, user.id, "integration.graphspy.status", "integration", "graphspy")
+    db.commit()
+    return {
+        "connector": "graphspy",
+        "state": snapshot.state,
+        "checked_at": snapshot.checked_at.isoformat(),
+        "message": snapshot.message,
+    }
