@@ -1,12 +1,14 @@
 # Deployment outline
 
 1. Provision VPS 2 with Ubuntu 24.04, Docker Engine, and the Compose plugin. Keep VPS 1 unchanged.
-2. Point a dedicated hostname at VPS 2 and configure TLS termination before public use.
-3. Copy deploy/.env.example to deploy/.env and generate two separate long random secrets for POSTGRES_PASSWORD and BOOTSTRAP_TOKEN. Restrict the file to the deployment administrator.
-4. Start the stack from the repository root with: docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d
-5. The application is initially reachable on the configured HTTP_PORT. Do not expose this plain HTTP port publicly; place a TLS reverse proxy or load balancer in front of it.
-6. Create the first administrator using POST /api/auth/bootstrap with username, a password of at least 14 characters, and bootstrap_token. The response returns the CSRF token. Store it only in the browser session; do not log it.
-7. Remove BOOTSTRAP_TOKEN from the runtime environment and restart the backend after successful setup. Bootstrap also permanently closes after the first user exists.
-8. Verify /health, sign in, create a test assessment record, and confirm audit events. Test database backups and restoration before operational use.
+2. Point a dedicated hostname at VPS 2 and configure the host-level Nginx TLS virtual host using `deploy/nginx-site.conf.example`. Replace the example hostname and certificate paths.
+3. Copy `deploy/.env.example` to `deploy/.env` and generate two separate long random secrets for `POSTGRES_PASSWORD` and `BOOTSTRAP_TOKEN`. Restrict the file to the deployment administrator.
+4. Start the stack from the repository root with: `docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d`.
+5. The Compose frontserver is bound to `127.0.0.1` only. Do not change it to a public bind address. Public traffic must enter through the host Nginx TLS virtual host. The backend, PostgreSQL, and Redis have no published host ports.
+6. The host Nginx proxy must overwrite `X-Forwarded-For` and `X-Real-IP` using the actual client address, as shown in the example. Do not accept client-supplied forwarding headers. The internal frontserver preserves the trusted single-address header for the API rate limiter.
+7. Create the first administrator using `POST /api/auth/bootstrap` with username, a password of at least 14 characters, and `bootstrap_token`. The response returns the CSRF token. Store it only in the browser session; do not log it.
+8. Remove `BOOTSTRAP_TOKEN` from the runtime environment and restart the backend after successful setup. Bootstrap also permanently closes after the first user exists.
+9. Verify the public HTTPS site, sign in, create a test assessment record, and confirm audit events. Test database backups and restoration before operational use.
+10. Keep GraphSpy's listener private on VPS 1. Do not enable the Nexus connector until a reviewed, read-only GraphSpy health interface is actually implemented and the private VPS-to-VPS route is verified.
 
 No deployment to AWS is performed by repository changes. Production rollout requires explicit approval and environment-specific review.
