@@ -199,7 +199,7 @@ def bootstrap(payload: Credentials, response: Response, db: Session = Depends(ge
 def login(payload: Credentials, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == payload.username))
     valid = False
-    if user:
+    if user and user.is_active:
         try:
             valid = hasher.verify(user.password_hash, payload.password)
         except VerifyMismatchError:
