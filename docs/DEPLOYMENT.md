@@ -2,7 +2,7 @@
 
 1. Provision VPS 2 with Ubuntu 24.04, Docker Engine, and the Compose plugin. Keep VPS 1 unchanged.
 2. Point a dedicated hostname at VPS 2 and configure the host-level Nginx TLS virtual host using `deploy/nginx-site.conf.example`. Replace the example hostname and certificate paths.
-3. Copy `deploy/.env.example` to `deploy/.env`, set the final HTTPS hostname in `FRONTEND_ORIGIN`, and generate two different random secrets of at least 32 characters for `POSTGRES_PASSWORD` and `BOOTSTRAP_TOKEN`. Set the file mode to `600` (`chmod 600 deploy/.env`) and keep it out of Git.
+3. Copy `deploy/.env.example` to `deploy/.env`, set the final HTTPS hostname in `FRONTEND_ORIGIN`, and generate two different 64-character hexadecimal secrets for `POSTGRES_PASSWORD` and `BOOTSTRAP_TOKEN` (for each, use `openssl rand -hex 32`). Set the file mode to `600` (`chmod 600 deploy/.env`) and keep it out of Git.
 4. Run the read-only deployment preflight from the repository root: `bash deploy/preflight-vps2.sh`. It verifies secret quality, HTTPS settings, connector-disabled state, Docker availability, Compose validity, and loopback-only port publishing. It does not start or modify services.
 5. Start the stack from the repository root with: `docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d`.
 6. The Compose frontserver is bound to `127.0.0.1` only. Do not change it to a public bind address. Public traffic must enter through the host Nginx TLS virtual host. The backend, PostgreSQL, and Redis have no published host ports.
