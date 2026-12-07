@@ -37,9 +37,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
   frontserver:
