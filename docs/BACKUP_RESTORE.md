@@ -11,12 +11,12 @@ chmod 700 deploy/backup-postgres.sh deploy/test-restore.sh
 ./deploy/backup-postgres.sh
 ```
 
-The script uses `pg_dump --format=custom` through the private Compose database service, writes a UTC-stamped archive under `deploy/backups/`, sets restrictive file permissions, and creates a SHA-256 checksum. Keep backups outside the VPS as well, encrypted at rest, with access limited to deployment administrators. Do not commit backup archives.
+The script uses `pg_dump --format=custom` through the private Compose database service, writes a collision-resistant UTC-stamped archive using an atomic temporary-file workflow under `deploy/backups/`, sets restrictive file permissions, and creates a SHA-256 checksum. Keep backups outside the VPS as well, encrypted at rest, with access limited to deployment administrators. Do not commit backup archives.
 
 ## Test restoration safely
 
 ```bash
-./deploy/test-restore.sh deploy/backups/nexus-YYYYMMDDTHHMMSSZ.dump
+./deploy/test-restore.sh deploy/backups/nexus-YYYYMMDDTHHMMSS-PID.dump
 ```
 
 The restore test creates a uniquely named temporary database in the existing PostgreSQL container, restores the archive into that database, checks the Alembic revision and user table, and drops the temporary database on exit. It does not overwrite the live `nexus` database.
