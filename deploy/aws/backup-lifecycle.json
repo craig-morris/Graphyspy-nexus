@@ -4,7 +4,7 @@
       "ID": "NexusPostgresBackupRetention",
       "Status": "Enabled",
       "Filter": { "Prefix": "nexus/postgres/" },
-      "Expiration": { "Days": 35 },
+      "Expiration": { "Days": 90 },
       "NoncurrentVersionExpiration": { "NoncurrentDays": 90 },
       "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
     }
