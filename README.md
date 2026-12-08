@@ -28,13 +28,15 @@ Assessment execution remains disabled. Nexus currently supports planning, record
 
 The production deployment uses a separate Nexus VPS, a private WireGuard path to the GraphSpy VPS, and HTTPS at the public edge. The database, Redis, backend, and internal Frontserver listener are not intended to be directly exposed to the internet.
 
-See:
-- `docs/DEPLOYMENT.md` — deployment outline
-- `docs/SECURITY.md` — security boundaries and controls
-- `docs/PRIVATE_GRAPHSPY_NETWORK.md` — private network arrangement
-- `docs/PRODUCTION_BACKUP_RUNBOOK.md` — encrypted off-site backup operations
-- `docs/ROADMAP.md` — current product-readiness priorities
+## User documentation
+
+- [Administrator and operator user guide](docs/USER_GUIDE.md)
+- [Deployment outline](docs/DEPLOYMENT.md)
+- [Security notes](docs/SECURITY.md)
+- [Private GraphSpy network](docs/PRIVATE_GRAPHSPY_NETWORK.md)
+- [Encrypted PostgreSQL backup runbook](docs/PRODUCTION_BACKUP_RUNBOOK.md)
+- [Product roadmap](docs/ROADMAP.md)
 
 ## Release status
 
-The current deployment is an operational foundation for authorized planning, tracking, administration, audit, and read-only health monitoring. It is **not** an assessment execution platform and has not been represented as independently security-certified. Before a wider release, complete a focused user guide and onboarding review, confirm monitoring/alert ownership, and obtain an independent security and authorization-workflow review.
+The current deployment is an operational foundation for authorized planning, tracking, administration, audit, and read-only health monitoring. It is **not** an assessment execution platform and has not been represented as independently security-certified. Before a wider release, confirm monitoring/alert ownership and obtain an independent security and authorization-workflow review.

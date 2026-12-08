@@ -16,13 +16,13 @@
 - [x] Atomic Redis authentication rate limiting and Redis `noeviction` policy
 - [x] PostgreSQL backup creation and restore round-trip validated in CI
 - [x] Encrypted S3 off-site PostgreSQL backups, daily systemd timer, 90-day S3 lifecycle retention, and 7-day local retention deployed
+- [x] Administrator and operator user guide
 
-## Next product-readiness work
+## Remaining product-readiness work
 
 Keep this list deliberately small. Prioritize clarity and adoption over adding more infrastructure.
 
-- [ ] Write a concise administrator and operator user guide using the deployed UI
-- [ ] Review first-login and account-invitation/onboarding steps for clarity
+- [ ] Review first-login and account-provisioning steps with a real new user
 - [ ] Confirm who receives operational alerts and who responds when a service or backup fails
 - [ ] Complete an independent security and authorization-workflow review before any broader release
 
