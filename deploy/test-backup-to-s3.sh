@@ -20,7 +20,7 @@ cat > "$TMP_ROOT/bin/aws" <<'AWS'
 set -Eeuo pipefail
 case "$*" in
   "sts get-caller-identity --region us-east-2") exit 0 ;;
-  *" s3 cp "*)
+  *"s3 cp "*)
     [[ "$*" == *"--sse AES256"* ]]
     [[ "$*" == *"--only-show-errors"* ]]
     exit 0
