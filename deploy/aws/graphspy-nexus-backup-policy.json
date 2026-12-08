@@ -15,7 +15,7 @@
     {
       "Sid": "WriteAndVerifyNexusBackups",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject", "s3:HeadObject"],
+      "Action": ["s3:PutObject", "s3:GetObject"],
       "Resource": "arn:aws:s3:::REPLACE_WITH_BACKUP_BUCKET/nexus/postgres/*"
     }
   ]
