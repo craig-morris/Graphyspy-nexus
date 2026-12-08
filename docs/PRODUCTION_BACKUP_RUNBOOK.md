@@ -25,7 +25,7 @@ aws s3api put-bucket-encryption --bucket "$BACKUP_BUCKET" --region "$AWS_REGION"
 aws s3api put-bucket-versioning --bucket "$BACKUP_BUCKET" --region "$AWS_REGION" --versioning-configuration Status=Enabled
 ```
 
-Do not apply the lifecycle configuration until the 90-day retention period have been approved:
+The approved retention target is 90 days for current objects and 90 days for noncurrent versions. Apply the lifecycle configuration only after the bucket and role are configured and the retention policy has been confirmed:
 
 ```bash
 aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --region "$AWS_REGION" --lifecycle-configuration file://deploy/aws/backup-lifecycle.json
@@ -104,6 +104,6 @@ The restore script creates a uniquely named temporary database, checks the Alemb
 
 - Confirm the bucket name and region before creating AWS resources.
 - Confirm the EC2 instance profile and attach only the supplied least-privilege object policy.
-- Approve the proposed 35-day current-object and 90-day noncurrent-version retention before applying lifecycle expiration.
+- Apply 90-day current-object and 90-day noncurrent-version retention only after confirming the bucket and lifecycle configuration.
 - Run and verify a manual backup before enabling the timer.
 - Keep assessment execution disabled; this backup workflow does not change the GraphSpy integration or either application's execution scope.
