@@ -14,6 +14,25 @@ AUTH_LIMIT = max(3, int(os.getenv("AUTH_RATE_LIMIT", "10")))
 AUTH_WINDOW = max(30, int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60")))
 
 
+AUTH_RATE_LIMIT_SCRIPT = """
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+    ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+"""
+
+
+async def increment_auth_counter(redis, key: str, window_seconds: int) -> tuple[int, int]:
+    """Atomically increment an auth counter and guarantee it has an expiry."""
+    count, ttl = await redis.eval(
+        AUTH_RATE_LIMIT_SCRIPT, 1, key, window_seconds
+    )
+    return int(count), max(1, int(ttl))
+
+
 def client_address(request) -> str:
     """Read the forwarded client IP from the private frontserver proxy chain.
 
@@ -49,12 +68,12 @@ class RequestHardeningMiddleware(BaseHTTPMiddleware):
             identity = hashlib.sha256(remote.encode("utf-8")).hexdigest()[:24]
             key = f"nexus:auth-rate:{identity}"
             try:
-                count = await self.redis.incr(key)
-                if count == 1:
-                    await self.redis.expire(key, AUTH_WINDOW)
+                count, ttl = await increment_auth_counter(
+                    self.redis, key, AUTH_WINDOW
+                )
                 if count > AUTH_LIMIT:
                     response = JSONResponse({"detail": "Too many authentication attempts. Try again later."}, status_code=429)
-                    response.headers["Retry-After"] = str(await self.redis.ttl(key))
+                    response.headers["Retry-After"] = str(ttl)
                     response.headers["X-Request-ID"] = request_id
                     self._headers(response)
                     return response
