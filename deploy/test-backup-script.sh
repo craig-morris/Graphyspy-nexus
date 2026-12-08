@@ -13,7 +13,7 @@ case "$*" in
     if [[ "${FAKE_DOCKER_MODE:-valid}" == "empty" ]]; then exit 0; fi
     printf 'PGDMP-test-archive\n'
     ;;
-  *" pg_restore --list "*)
+  *"pg_restore --list"*)
     data="$(cat)"
     [[ "${FAKE_DOCKER_MODE:-valid}" == "valid" && "$data" == *"PGDMP-test-archive"* ]]
     ;;
