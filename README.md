@@ -1,52 +1,40 @@
 # GraphSpy Nexus
 
-GraphSpy Nexus is a standalone control plane for authorized assessment planning, job tracking, and audit. The Frontserver is a separate React web application that communicates with the Nexus API.
+GraphSpy Nexus is a standalone control plane for authorized assessment planning, job tracking, account administration, and audit. The Frontserver is a separate React web application that communicates with the Nexus API.
 
-## Current repository layout
+## Architecture
 
-- `backend/` — FastAPI API, PostgreSQL persistence, authentication, assessment records, and audit events.
-- `frontserver/` — independent React + TypeScript dashboard.
-- `deploy/` — Docker Compose stack and environment template.
-- `docs/` — architecture, security, deployment, and roadmap.
+- **GraphSpy VPS:** runs the existing GraphSpy installation. Nexus does not modify it.
+- **Nexus VPS:** runs the independent Frontserver, FastAPI backend, PostgreSQL database, Redis, and background worker.
+- **Private connector:** a WireGuard link connects Nexus to a narrowly scoped, read-only GraphSpy health bridge. The bridge reports only whether the local GraphSpy listener is reachable; it is not a general GraphSpy API proxy.
 
-## Two-VPS topology
+## Implemented capabilities
 
-- VPS 1: existing GraphSpy installation. This project does not modify it.
-- VPS 2: Nexus API, independent Frontserver, PostgreSQL, and a TLS reverse-proxy edge.
-
-## Implemented foundation
-
-- One-time administrator bootstrap
-- Administrator, operator, and read-only employee roles
-- Administrator-managed employee accounts with enable/disable controls
-- Argon2 password hashing and authenticated password changes that revoke other active sessions
-- Opaque server-side sessions with HttpOnly/SameSite cookies, per-user session listing, self-revocation, administrator revocation, and revocation on account disable
-- CSRF validation for state-changing authenticated requests
-- Assessment record create/list/update API
-- Persisted audit events with an administrator-only, paginated audit-log screen
-- Independent Frontserver dashboard with classic admin-console styling and branded SVG favicon
-- Redis-backed shared polling coordination primitives (leases, cache publication, and token-bucket budgets)
-- Docker Compose deployment layout, a read-only VPS 2 configuration preflight, and CI workflow
-
-Assessment records are currently organizational records only. They do not launch scans, execute commands, or trigger GraphSpy. A fixed-path, read-only GraphSpy health connector skeleton is present but remains disabled because the existing GraphSpy endpoint/header contract has not been verified. Redis polling primitives are present; no authentication-code relay or general GraphSpy proxy is provided. See `docs/POLLING_SCALE.md` for the intended high-traffic design.
+- Administrator bootstrap and administrator, operator, and read-only viewer roles
+- Admin-managed accounts, Argon2 password hashing, opaque server-side sessions, session revocation, and CSRF protection
+- Assessment records with status management, audit events, and an administrator-only audit log
+- Dashboard metrics and background-task history
+- A fixed, read-only GraphSpy health-check task; assessment records do not launch scans
+- PostgreSQL-backed background task queue with capacity limits, worker lease fencing, and queue observability
+- Redis-backed atomic authentication rate limiting with fail-closed behavior and `noeviction` configuration
+- Automated PostgreSQL backups, SHA-256 validation, encrypted S3 off-site copies, daily scheduling, 90-day S3 lifecycle retention, and 7-day local retention
+- CI coverage for backend tests, real Redis rate-limit behavior, PostgreSQL migration cycles, backup/restore round trips, and deployment scripts
 
 ## Security boundary
 
-The project does not expose GraphSpy's raw device-code endpoints, credential database, reusable token storage/export, browser sessions, cookies, PRTs, MFA responses, or arbitrary command execution. No passwords or MFA responses are collected. Any future integration must be a narrow, reviewed interface with explicit authorization and auditable allow-listed operations.
+Assessment execution remains disabled. Nexus currently supports planning, records, audit, and a fixed read-only health check only. It does not expose arbitrary command execution, a general GraphSpy proxy, authentication-code relay, reusable OAuth token export, cookies, PRTs, or MFA response collection. Any future execution capability requires a separate design, explicit authorization, and security review.
 
-## Local deployment
+## Deployment and operations
 
-1. Copy `deploy/.env.example` to `deploy/.env`.
-2. Generate two different long random hexadecimal secrets for `POSTGRES_PASSWORD` and `BOOTSTRAP_TOKEN`.
-3. Run from the repository root:
+The production deployment uses a separate Nexus VPS, a private WireGuard path to the GraphSpy VPS, and HTTPS at the public edge. The database, Redis, backend, and internal Frontserver listener are not intended to be directly exposed to the internet.
 
-       docker compose --env-file deploy/.env -f deploy/compose.yaml up --build
-
-4. Put the web service behind TLS before exposing it publicly. The backend and database should not be directly internet-accessible.
-5. Create the first administrator with `POST /api/auth/bootstrap`, then remove `BOOTSTRAP_TOKEN` from the runtime environment.
-
-See `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/BACKUP_RESTORE.md`, `docs/PRIVATE_GRAPHSPY_NETWORK.md`, and `docs/ROADMAP.md`.
+See:
+- `docs/DEPLOYMENT.md` — deployment outline
+- `docs/SECURITY.md` — security boundaries and controls
+- `docs/PRIVATE_GRAPHSPY_NETWORK.md` — private network arrangement
+- `docs/PRODUCTION_BACKUP_RUNBOOK.md` — encrypted off-site backup operations
+- `docs/ROADMAP.md` — current product-readiness priorities
 
 ## Release status
 
-Development foundation with passing automated backend tests, deployment-script syntax checks, and frontend production build (CI run #113). It is not yet production-approved: deployment-specific WireGuard and firewall verification, a real backup/restore exercise on a disposable database, monitoring, and an independent security review remain outstanding. No deployment or VPS changes have been made.
+The current deployment is an operational foundation for authorized planning, tracking, administration, audit, and read-only health monitoring. It is **not** an assessment execution platform and has not been represented as independently security-certified. Before a wider release, complete a focused user guide and onboarding review, confirm monitoring/alert ownership, and obtain an independent security and authorization-workflow review.
