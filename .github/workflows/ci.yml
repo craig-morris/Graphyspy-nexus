@@ -7,6 +7,20 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: nexus_ci
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus -d nexus_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -17,6 +31,14 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest httpx
       - run: pytest -q
+      - name: Validate clean PostgreSQL migration upgrade and downgrade
+        env:
+          DATABASE_URL: postgresql+psycopg://nexus:nexus_ci_password@localhost:5432/nexus_ci
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic current
       - name: Validate deployment scripts
         working-directory: .
         run: for script in deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh deploy/preflight-vps2.sh; do bash -n "$script"; done
