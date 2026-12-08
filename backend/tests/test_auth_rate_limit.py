@@ -1,3 +1,5 @@
+import asyncio
+
 from app.hardening import AUTH_RATE_LIMIT_SCRIPT, increment_auth_counter
 
 
@@ -20,12 +22,12 @@ class FakeRedis:
         return [self.count, self.ttl]
 
 
-async def test_auth_counter_sets_expiry_atomically_on_first_increment():
+def test_auth_counter_sets_expiry_atomically_on_first_increment():
     redis = FakeRedis()
 
-    count, ttl = await increment_auth_counter(
+    count, ttl = asyncio.run(increment_auth_counter(
         redis, "nexus:auth-rate:test", 60
-    )
+    ))
 
     assert count == 1
     assert ttl == 60
@@ -33,23 +35,23 @@ async def test_auth_counter_sets_expiry_atomically_on_first_increment():
     assert "if ttl < 0 then" in AUTH_RATE_LIMIT_SCRIPT
 
 
-async def test_auth_counter_preserves_existing_window_expiry():
+def test_auth_counter_preserves_existing_window_expiry():
     redis = FakeRedis(count=1, ttl=37)
 
-    count, ttl = await increment_auth_counter(
+    count, ttl = asyncio.run(increment_auth_counter(
         redis, "nexus:auth-rate:test", 60
-    )
+    ))
 
     assert count == 2
     assert ttl == 37
 
 
-async def test_auth_counter_repairs_legacy_key_without_expiry():
+def test_auth_counter_repairs_legacy_key_without_expiry():
     redis = FakeRedis(count=4, ttl=-1)
 
-    count, ttl = await increment_auth_counter(
+    count, ttl = asyncio.run(increment_auth_counter(
         redis, "nexus:auth-rate:test", 60
-    )
+    ))
 
     assert count == 5
     assert ttl == 60
