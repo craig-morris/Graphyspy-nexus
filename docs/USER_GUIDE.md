@@ -2,13 +2,21 @@
 
 This guide covers the currently deployed Nexus dashboard. Nexus is a record-management and monitoring console for authorised work. **It does not launch GraphSpy scans or execute assessments.**
 
-## 1. Sign in
+## 1. First-time access and sign in
+
+Nexus accounts are created by an administrator; there is no public self-registration.
+
+- **Initial administrator:** during deployment, the operator creates the first administrator through the one-time protected bootstrap endpoint. Bootstrap closes after the first account is created. The operator must then remove the bootstrap token from the backend environment and restart the backend, as described in the deployment guide.
+- **Other users:** an administrator creates your account under **Team access** and gives you the initial username and password through an approved secure channel. There is no password-reset email flow, so contact your administrator if you lose access.
+
+To sign in:
 
 1. Open the Nexus HTTPS address supplied by your administrator.
 2. Enter your assigned username and password.
 3. Select **Sign in**.
+4. Open **Account security** and change the initial password to a unique password of at least 14 characters. Your other active sessions are revoked when you change it.
 
-If sign-in fails, check the username and password and contact a Nexus administrator. Do not send passwords, session cookies, or authentication tokens through chat or email.
+Do not send passwords, session cookies, or authentication tokens through chat or email.
 
 ## 2. Understand the roles
 
