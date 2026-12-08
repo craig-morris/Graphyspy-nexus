@@ -20,6 +20,9 @@ cat > "$TMP_ROOT/bin/aws" <<'AWS'
 set -Eeuo pipefail
 case "$*" in
   "sts get-caller-identity --region us-east-2") exit 0 ;;
+  "s3 cp s3://nexus-backups-test/nexus/postgres/nexus-old.dump.sha256 - --region us-east-2")
+    cat "$BACKUP_DIR/nexus-old.dump.sha256"
+    ;;
   *"s3 cp "*)
     [[ "$*" == *"--sse AES256"* ]]
     [[ "$*" == *"--only-show-errors"* ]]
@@ -36,12 +39,21 @@ case "$*" in
 esac
 AWS
 chmod +x "$TMP_ROOT/bin/aws"
+# An old local backup with a valid S3-equivalent checksum should be pruned.
+printf 'PGDMP-offsite-test\n' > "$TMP_ROOT/backups/nexus-old.dump"
+HASH="$(sha256sum "$TMP_ROOT/backups/nexus-old.dump" | awk '{print $1}')"
+printf '%s  %s\n' "$HASH" "nexus-old.dump" > "$TMP_ROOT/backups/nexus-old.dump.sha256"
+touch -d '10 days ago' "$TMP_ROOT/backups/nexus-old.dump" "$TMP_ROOT/backups/nexus-old.dump.sha256"
 export PATH="$TMP_ROOT/bin:$PATH"
 export S3_BUCKET="nexus-backups-test"
 export S3_PREFIX="nexus/postgres"
 export AWS_REGION="us-east-2"
 export BACKUP_DIR="$TMP_ROOT/backups"
 export BACKUP_SCRIPT="$TMP_ROOT/backup-postgres.sh"
+export LOCAL_BACKUP_RETENTION_DAYS=7
 export ENV_FILE="$TMP_ROOT/test.env"
 bash "$ROOT/deploy/backup-to-s3.sh"
-echo "S3 off-site backup tests passed."
+[[ ! -e "$TMP_ROOT/backups/nexus-old.dump" ]]
+[[ ! -e "$TMP_ROOT/backups/nexus-old.dump.sha256" ]]
+[[ -s "$TMP_ROOT/backups/nexus-test.dump" ]]
+echo "S3 upload verification and safe local retention tests passed."
