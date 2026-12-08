@@ -427,6 +427,39 @@ def list_tasks(db: Session = Depends(get_db), auth=Depends(current_session)):
     rows = db.scalars(select(BackgroundTask).order_by(BackgroundTask.created_at.desc()).limit(100)).all()
     return [{"id": row.id, "task_type": row.task_type, "status": row.status, "attempts": row.attempts, "created_at": row.created_at.isoformat(), "result": row.result, "last_error": row.last_error} for row in rows]
 
+def build_queue_summary(db: Session) -> dict:
+    """Return aggregate queue health without exposing task payloads or errors."""
+    rows = db.execute(
+        select(BackgroundTask.status, func.count())
+        .group_by(BackgroundTask.status)
+    ).all()
+    counts = {status: count for status, count in rows}
+    queued = counts.get("queued", 0)
+    running = counts.get("running", 0)
+    oldest_queued = db.scalar(
+        select(func.min(BackgroundTask.created_at)).where(BackgroundTask.status == "queued")
+    )
+    oldest_queued_age_seconds = None
+    if oldest_queued is not None:
+        if oldest_queued.tzinfo is None:
+            oldest_queued = oldest_queued.replace(tzinfo=timezone.utc)
+        oldest_queued_age_seconds = max(
+            0, int((datetime.now(timezone.utc) - oldest_queued).total_seconds())
+        )
+    return {
+        "counts": counts,
+        "total": sum(counts.values()),
+        "active": queued + running,
+        "oldest_queued_age_seconds": oldest_queued_age_seconds,
+    }
+
+
+@app.get("/api/admin/queue-summary")
+def admin_queue_summary(db: Session = Depends(get_db), auth=Depends(current_session)):
+    require_role(auth, "admin")
+    return build_queue_summary(db)
+
+
 @app.get("/api/audit")
 def list_audit(limit: int = 100, offset: int = 0, db: Session = Depends(get_db), auth=Depends(current_session)):
     require_role(auth, "admin")
