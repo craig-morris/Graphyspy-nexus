@@ -8,7 +8,7 @@ This runbook prepares encrypted backups of the Nexus PostgreSQL database in a pr
 - `deploy/backup-to-s3.sh` uploads both files using the EC2 instance profile (no long-lived AWS access keys), explicitly requests SSE-S3 encryption, and verifies the remote object's size, encryption and SHA-256 metadata.
 - A systemd oneshot service and persistent timer schedule the upload daily at 02:17 UTC, with up to five minutes of randomized delay.
 - S3 bucket versioning and a lifecycle rule provide recovery from accidental object replacement/deletion. The lifecycle template proposes 90 days for current objects and 90 days for noncurrent versions; review and approve those retention periods before applying it.
-- The local backup directory remains mode 0700 and dump/checksum files mode 0600.
+- The local backup directory remains mode 0700 and dump/checksum files mode 0600. After a successful upload, the uploader prunes local dump/checksum pairs older than seven days by default, but only when the S3 dump size, AES256 encryption, SHA-256 metadata and checksum sidecar all verify. Missing or mismatched remote copies are retained locally. Set `LOCAL_BACKUP_RETENTION_DAYS` in `/etc/graphspy-nexus-backup.env` to an integer from 1 to 365 to override the local retention window. S3 lifecycle retention remains independently set to 90 days.
 
 ## 1. Create and secure a dedicated bucket
 
@@ -82,7 +82,7 @@ sudo systemctl enable --now graphspy-nexus-backup.timer
 systemctl list-timers graphspy-nexus-backup.timer
 ```
 
-Review logs with `sudo journalctl -u graphspy-nexus-backup.service`. The timer runs daily at 02:17 UTC with a randomized delay of up to five minutes and catches up after downtime.
+Review logs with `sudo journalctl -u graphspy-nexus-backup.service`. Successfully verified local backups older than the configured local retention window are removed after upload; files without a matching verified S3 dump and checksum are kept. The timer runs daily at 02:17 UTC with a randomized delay of up to five minutes and catches up after downtime.
 
 ## 4. Recovery drill
 
