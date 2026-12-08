@@ -2,6 +2,8 @@
 
 - Passwords are hashed with Argon2id through argon2-cffi.
 - Login performs a dummy Argon2 verification for unknown and disabled usernames to reduce username-enumeration timing differences; login failures use the same response.
+- Login and bootstrap attempts use an atomic Redis counter with a fixed expiry window.
+- Redis uses a bounded memory allocation and the `noeviction` policy so memory pressure cannot silently evict active authentication counters. If Redis cannot accept a counter write, authentication rate limiting fails closed with HTTP 503 rather than bypassing the limit; monitor Redis memory and availability.
 - Sessions use random opaque values; only SHA-256 digests are stored server-side.
 - Session cookies are HttpOnly, SameSite=Strict, and Secure by default.
 - State-changing authenticated API requests require the session CSRF token.
@@ -13,6 +15,6 @@
 - Audit events are administrator-only and returned with bounded pagination.
 - Do not expose the backend port publicly. Put the Frontserver behind TLS before enabling Secure cookies.
 - Configure strong independent database and bootstrap secrets outside source control.
-- This foundation still needs rate limiting at the reverse proxy, backup/restore validation on a disposable database, dependency scanning, migration management, and an independent security review before production use.
+- Keep reverse-proxy rate limiting enabled as an additional outer layer. Backup/restore validation on a disposable database, dependency scanning, migration management, and an independent security review remain separate hardening tasks.
 
 No password, MFA response, reusable access/refresh token, cookie, or PRT is requested or stored by this application.
