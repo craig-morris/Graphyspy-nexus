@@ -7,7 +7,7 @@ This runbook prepares encrypted backups of the Nexus PostgreSQL database in a pr
 - The existing `deploy/backup-postgres.sh` creates and validates a custom-format PostgreSQL dump and SHA-256 sidecar.
 - `deploy/backup-to-s3.sh` uploads both files using the EC2 instance profile (no long-lived AWS access keys), explicitly requests SSE-S3 encryption, and verifies the remote object's size, encryption and SHA-256 metadata.
 - A systemd oneshot service and persistent timer schedule the upload daily at 02:17 UTC, with up to five minutes of randomized delay.
-- S3 bucket versioning and a lifecycle rule provide recovery from accidental object replacement/deletion. The lifecycle template proposes 35 days for current objects and 90 days for noncurrent versions; review and approve those retention periods before applying it.
+- S3 bucket versioning and a lifecycle rule provide recovery from accidental object replacement/deletion. The lifecycle template proposes 90 days for current objects and 90 days for noncurrent versions; review and approve those retention periods before applying it.
 - The local backup directory remains mode 0700 and dump/checksum files mode 0600.
 
 ## 1. Create and secure a dedicated bucket
@@ -25,7 +25,7 @@ aws s3api put-bucket-encryption --bucket "$BACKUP_BUCKET" --region "$AWS_REGION"
 aws s3api put-bucket-versioning --bucket "$BACKUP_BUCKET" --region "$AWS_REGION" --versioning-configuration Status=Enabled
 ```
 
-Do not apply the lifecycle configuration until the proposed retention periods have been approved:
+Do not apply the lifecycle configuration until the 90-day retention period have been approved:
 
 ```bash
 aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --region "$AWS_REGION" --lifecycle-configuration file://deploy/aws/backup-lifecycle.json
