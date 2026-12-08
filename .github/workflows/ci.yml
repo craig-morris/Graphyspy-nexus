@@ -66,8 +66,9 @@ jobs:
       - name: Validate deployment scripts
         working-directory: .
         run: |
-          for script in deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh deploy/preflight-vps2.sh deploy/test-backup-script.sh; do bash -n "$script"; done
+          for script in deploy/backup-postgres.sh deploy/backup-to-s3.sh deploy/test-restore.sh deploy/check-private-graphspy.sh deploy/preflight-vps2.sh deploy/test-backup-script.sh deploy/test-backup-to-s3.sh; do bash -n "$script"; done
           bash deploy/test-backup-script.sh
+          bash deploy/test-backup-to-s3.sh
   frontserver:
     runs-on: ubuntu-latest
     defaults:
