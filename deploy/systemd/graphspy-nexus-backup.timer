@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily GraphSpy Nexus PostgreSQL off-site backup schedule
+
+[Timer]
+OnCalendar=*-*-* 02:17:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=graphspy-nexus-backup.service
+
+[Install]
+WantedBy=timers.target
