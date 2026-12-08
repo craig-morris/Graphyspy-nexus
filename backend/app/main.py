@@ -10,7 +10,7 @@ from argon2.exceptions import VerificationError, VerifyMismatchError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy import text as sql_text
 from redis.exceptions import RedisError
@@ -22,6 +22,7 @@ BOOTSTRAP_TOKEN = os.getenv("BOOTSTRAP_TOKEN", "")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 SESSION_HOURS = max(1, min(int(os.getenv("SESSION_HOURS", "12")), 72))
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+MAX_ACTIVE_BACKGROUND_TASKS = max(1, min(int(os.getenv("MAX_ACTIVE_BACKGROUND_TASKS", "25")), 1000))
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 hasher = PasswordHasher()
@@ -129,6 +130,23 @@ def digest(value: str) -> str:
 
 def audit(db: Session, user_id: int | None, action: str, object_type: str, object_id: str = "") -> None:
     db.add(AuditEvent(user_id=user_id, action=action, object_type=object_type, object_id=object_id))
+
+def ensure_background_task_capacity(db: Session) -> None:
+    """Serialize queue admission on PostgreSQL and enforce a global active-task cap."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Transaction-scoped lock prevents concurrent API workers from exceeding the cap.
+        db.execute(sql_text("SELECT pg_advisory_xact_lock(1313166677)"))
+    active_count = db.scalar(
+        select(func.count()).select_from(BackgroundTask).where(
+            BackgroundTask.status.in_(("queued", "running"))
+        )
+    ) or 0
+    if active_count >= MAX_ACTIVE_BACKGROUND_TASKS:
+        raise HTTPException(
+            status_code=429,
+            detail="Background task queue is at capacity. Try again shortly.",
+            headers={"Retry-After": "5"},
+        )
 
 def current_session(request: Request, db: Session = Depends(get_db)) -> tuple[User, SessionRecord]:
     raw = request.cookies.get("nexus_session", "")
@@ -395,6 +413,7 @@ def update_job(job_id: int, payload: JobUpdate, request: Request, db: Session = 
 def enqueue_connector_health(request: Request, db: Session = Depends(get_db), auth=Depends(current_session)):
     user, record = require_role(auth, "admin", "operator")
     require_csrf(request, record)
+    ensure_background_task_capacity(db)
     task = BackgroundTask(task_type="connector_health_snapshot", payload="{}", created_by=user.id)
     db.add(task)
     db.flush()
