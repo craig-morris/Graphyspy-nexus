@@ -1,17 +1,22 @@
 # GraphSpy connector contract status
 
-Nexus currently contains a disabled-by-default HTTP adapter for one purpose: retrieving a minimal GraphSpy health state over the private host-to-host network.
+Nexus is connected to a separately hosted, narrowly scoped, read-only health bridge on the GraphSpy VPS. The bridge is not a modification to the GraphSpy application and is not a general-purpose proxy.
 
-Expected adapter contract:
+## Deployed bridge contract
 
-- Method: GET
-- Path: /health
-- Header: X-Nexus-Connector-Key containing a shared secret of at least 32 characters
-- Timeout: configurable, capped at five seconds
-- Redirects: disabled
-- Response handling: HTTP status only; response body is not forwarded to the browser
-- Browser API: authenticated Nexus session required; returns only normalized state, timestamp, and generic message
+- Network: private WireGuard link between the two VPSs
+- Nexus destination: the GraphSpy VPS tunnel address on port `8765`
+- Method and path: `GET /health`
+- Authentication: `X-Nexus-Connector-Key` shared secret
+- Client restriction: only the Nexus tunnel peer is allowed
+- Listener binding: the bridge listens only on the GraphSpy VPS WireGuard address
+- Local check: tests TCP reachability of the existing GraphSpy listener on `127.0.0.1:5000`
+- Response: normalized status only — `ok` or `unavailable`
 
-**This is a proposed contract, not a claim about the existing GraphSpy application.** The GraphSpy repository's documented default is a local web listener on port 5000; its documentation does not confirm this health endpoint or header. The Nexus adapter now also requires a literal RFC1918 private IPv4 WireGuard address (not a hostname, shared-address, documentation, or public IP). It therefore remains disabled and is not production-ready until the actual existing engine interface and private route are verified. No changes have been made to GraphSpy.
+The bridge does not forward the GraphSpy response body, accept browser-supplied URLs or request data, expose the GraphSpy listener publicly, or execute commands. Nexus displays the normalized health state through an authenticated API and uses a fixed background health-check task.
 
-The adapter is deliberately not a general-purpose HTTP proxy. It does not accept browser-supplied URLs, paths, methods, headers, or request bodies.
+## Scope boundary
+
+This integration confirms listener reachability only. It does not claim to validate GraphSpy application-level API functionality, authenticate to GraphSpy, launch scans, or perform assessments. Assessment execution remains disabled.
+
+The bridge is a separate service on the GraphSpy VPS. The existing GraphSpy installation and repository remain unchanged. Any expansion of this interface requires a separate reviewed contract and explicit approval.
