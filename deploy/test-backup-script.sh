@@ -28,7 +28,7 @@ export BACKUP_DIR="$TMP_ROOT/backups"
 "$ROOT/deploy/backup-postgres.sh"
 mapfile -t dumps < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'nexus-*.dump' -print)
 [[ "${#dumps[@]}" -eq 1 ]]
-sha256sum -c "${dumps[0]}.sha256"
+(cd "$BACKUP_DIR" && sha256sum -c "$(basename "${dumps[0]}").sha256")
 
 # An unreadable archive must never be published as a completed backup.
 export FAKE_DOCKER_MODE=invalid
