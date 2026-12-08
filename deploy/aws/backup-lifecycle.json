@@ -1,0 +1,12 @@
+{
+  "Rules": [
+    {
+      "ID": "NexusPostgresBackupRetention",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "nexus/postgres/" },
+      "Expiration": { "Days": 35 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 90 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    }
+  ]
+}
