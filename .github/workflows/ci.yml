@@ -50,6 +50,19 @@ jobs:
           alembic downgrade base
           alembic upgrade head
           alembic current
+      - name: Validate PostgreSQL backup and restore round trip
+        run: |
+          docker run --rm --network host -e PGPASSWORD=nexus_ci_password postgres:16-alpine sh -ec '
+            psql -h 127.0.0.1 -U nexus -d nexus_ci -v ON_ERROR_STOP=1 -c "CREATE TABLE ci_restore_probe (id integer PRIMARY KEY, marker text NOT NULL)"
+            psql -h 127.0.0.1 -U nexus -d nexus_ci -v ON_ERROR_STOP=1 -c "INSERT INTO ci_restore_probe VALUES (1, chr(98)||chr(97)||chr(99)||chr(107)||chr(117)||chr(112)||chr(45)||chr(114)||chr(101)||chr(115)||chr(116)||chr(111)||chr(114)||chr(101)||chr(45)||chr(111)||chr(107))"
+            pg_dump -h 127.0.0.1 -U nexus -d nexus_ci --format=custom > /tmp/nexus-ci.dump
+            createdb -h 127.0.0.1 -U nexus nexus_restore_ci
+            trap "dropdb -h 127.0.0.1 -U nexus --if-exists nexus_restore_ci" EXIT
+            pg_restore -h 127.0.0.1 -U nexus -d nexus_restore_ci --no-owner --no-privileges --exit-on-error /tmp/nexus-ci.dump
+            result="$(psql -h 127.0.0.1 -U nexus -d nexus_restore_ci -Atc "SELECT marker FROM ci_restore_probe WHERE id = 1")"
+            test "$result" = "backup-restore-ok"
+            echo "PostgreSQL backup/restore round trip passed."
+          '
       - name: Validate deployment scripts
         working-directory: .
         run: for script in deploy/backup-postgres.sh deploy/test-restore.sh deploy/check-private-graphspy.sh deploy/preflight-vps2.sh; do bash -n "$script"; done

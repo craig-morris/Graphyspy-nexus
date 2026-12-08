@@ -10,7 +10,7 @@ if [[ ! -s "$BACKUP.sha256" ]]; then echo "Missing backup checksum: $BACKUP.sha2
 (cd "$(dirname "$BACKUP")" && sha256sum -c "$(basename "$BACKUP").sha256")
 docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml exec -T db pg_restore --list < "$BACKUP" >/dev/null
 STAMP="$(date -u +%Y%m%d%H%M%S)"
-TEST_DB="nexus_restore_test_${STAMP}_$"
+TEST_DB="nexus_restore_test_${STAMP}_$$"
 cleanup() {
   docker compose --env-file "$ENV_FILE" -f deploy/compose.yaml exec -T db psql -U nexus -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$TEST_DB\"" >/dev/null || true
 }
